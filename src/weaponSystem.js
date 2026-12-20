@@ -195,7 +195,7 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
     const slot = shellPool[shellCursor];
     shellCursor = (shellCursor + 1) % SHELL_POOL_SIZE;
 
-    const ejectOrigin = camera.localToWorld(new THREE.Vector3(0.24, -0.14, -0.35));
+    const ejectOrigin = viewmodel.getEjectWorldPosition(camera);
     slot.mesh.position.copy(ejectOrigin);
     slot.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
     slot.mat.color.set(weapon.id === 'shotgun' ? '#dc2626' : '#eab308');

@@ -1323,3 +1323,56 @@ body {
   color: #f8fafc;
   pointer-events: none;
 }
+
+/* Preload progress & 3D card preview */
+.preload-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+}
+
+.preload-text {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.preload-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+
+.preload-bar {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.15s ease;
+}
+
+.start-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  filter: none;
+}
+
+.weapon-preview-slot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76px;
+  border-radius: 6px;
+  background: radial-gradient(circle at center, rgba(56, 189, 248, 0.1), rgba(6, 9, 17, 0.65));
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  overflow: hidden;
+}
+
+.weapon-preview-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}

@@ -1,26 +1,33 @@
 import * as THREE from 'three';
+import { cloneCachedModel } from './assets/modelLoader.js';
 
 /**
  * First-Person Multi-Weapon Viewmodel Manager
  *
- * Builds primitive 3D models for all 3 loadout slots (Primary, Pistol, Knife)
- * once at game start inside an isolated depth-cleared viewmodel pass so
- * weapons never clip into walls. Handles draw, holster, sway, walk/sprint
- * bob, ADS, reload, gun recoil, and knife slash/stab animations.
+ * Uses loaded .glb models (auto-normalized to targetLength) with an automatic
+ * fallback to primitive geometry if any model fails to load. Rendered in an
+ * isolated depth-cleared pass with dedicated hemisphere + key + rim lighting.
  */
 export function createViewmodel(loadout, aspect) {
   const vmScene = new THREE.Scene();
   const vmCamera = new THREE.PerspectiveCamera(60, aspect, 0.05, 10);
 
-  const hemiLight = new THREE.HemisphereLight('#bae6fd', '#0f172a', 1.15);
+  // Dedicated 3-point lighting so PBR metal/plastic reads cleanly without washing out
+  const hemiLight = new THREE.HemisphereLight('#bae6fd', '#1e293b', 1.35);
   vmScene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#f8fafc', 1.45);
-  keyLight.position.set(1.5, 2.5, 2);
+  const keyLight = new THREE.DirectionalLight('#ffffff', 1.8);
+  keyLight.position.set(1.5, 2.5, 2.2);
   vmScene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight('#38bdf8', 0.9);
+  rimLight.position.set(-2.0, 1.2, -1.5);
+  vmScene.add(rimLight);
 
   const geometries = [];
   const materials = [];
+  const clonedDisposers = [];
+
   const trackGeo = (g) => {
     geometries.push(g);
     return g;
@@ -30,37 +37,13 @@ export function createViewmodel(loadout, aspect) {
     return m;
   };
 
-  const darkMetal = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#1e293b',
-      roughness: 0.42,
-      metalness: 0.65,
-    })
-  );
-  const gunmetal = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#334155',
-      roughness: 0.35,
-      metalness: 0.75,
-    })
-  );
-  const bladeMetal = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#cbd5e1',
-      roughness: 0.22,
-      metalness: 0.9,
-    })
-  );
-  const gripMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#0f172a',
-      roughness: 0.8,
-      metalness: 0.2,
-    })
-  );
+  // Shared primitive fallback materials
+  const darkMetal = trackMat(new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.42, metalness: 0.65 }));
+  const gunmetal = trackMat(new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.35, metalness: 0.75 }));
+  const bladeMetal = trackMat(new THREE.MeshStandardMaterial({ color: '#cbd5e1', roughness: 0.22, metalness: 0.9 }));
+  const gripMat = trackMat(new THREE.MeshStandardMaterial({ color: '#0f172a', roughness: 0.8, metalness: 0.2 }));
 
-  function buildWeaponGroup(weapon) {
-    const group = new THREE.Group();
+  function buildPrimitiveFallback(weapon, parent) {
     const accentMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: weapon.color,
@@ -69,75 +52,121 @@ export function createViewmodel(loadout, aspect) {
         roughness: 0.25,
       })
     );
-
-    const muzzleLocalOffset = new THREE.Vector3(0.24, -0.18, -0.75);
-
-    function addBox(w, h, d, x, y, z, mat, rx = 0) {
-      const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
-      mesh.position.set(x, y, z);
-      mesh.rotation.x = rx;
-      group.add(mesh);
-      return mesh;
-    }
-
-    function addCyl(rTop, rBot, len, x, y, z, mat, rx = Math.PI / 2) {
-      const mesh = new THREE.Mesh(
-        trackGeo(new THREE.CylinderGeometry(rTop, rBot, len, 12)),
-        mat
-      );
-      mesh.position.set(x, y, z);
-      mesh.rotation.x = rx;
-      group.add(mesh);
-      return mesh;
-    }
+    const addBox = (w, h, d, x, y, z, mat, rx = 0) => {
+      const m = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
+      m.position.set(x, y, z);
+      m.rotation.x = rx;
+      m.frustumCulled = false;
+      parent.add(m);
+    };
+    const addCyl = (rt, rb, len, x, y, z, mat, rx = Math.PI / 2) => {
+      const m = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(rt, rb, len, 12)), mat);
+      m.position.set(x, y, z);
+      m.rotation.x = rx;
+      m.frustumCulled = false;
+      parent.add(m);
+    };
 
     if (weapon.id === 'pistol') {
       addBox(0.065, 0.065, 0.28, 0, 0.03, -0.04, gunmetal);
-      addBox(0.055, 0.04, 0.24, 0, -0.015, -0.02, darkMetal);
       addBox(0.048, 0.14, 0.065, 0, -0.09, 0.05, gripMat, 0.22);
       addCyl(0.014, 0.014, 0.08, 0, 0.03, -0.2, darkMetal);
       addBox(0.016, 0.014, 0.18, 0, 0.068, -0.04, accentMat);
-      muzzleLocalOffset.set(0.22, -0.16, -0.62);
     } else if (weapon.id === 'assault-rifle') {
       addBox(0.075, 0.095, 0.42, 0, 0, -0.05, darkMetal);
       addBox(0.06, 0.085, 0.22, 0, -0.01, 0.24, gripMat);
-      addBox(0.045, 0.13, 0.06, 0, -0.1, 0.07, gripMat, 0.2);
       addBox(0.042, 0.16, 0.075, 0, -0.12, -0.08, gunmetal, -0.15);
       addCyl(0.018, 0.018, 0.34, 0, 0.015, -0.4, gunmetal);
-      addBox(0.05, 0.025, 0.36, 0, 0.06, -0.06, gunmetal);
       addBox(0.082, 0.022, 0.22, 0, 0.01, -0.08, accentMat);
-      muzzleLocalOffset.set(0.23, -0.17, -0.95);
     } else if (weapon.id === 'shotgun') {
       addBox(0.09, 0.1, 0.36, 0, 0, 0, darkMetal);
       addBox(0.065, 0.09, 0.24, 0, -0.02, 0.27, gripMat);
       addCyl(0.024, 0.024, 0.46, 0, 0.025, -0.38, gunmetal);
-      addCyl(0.02, 0.02, 0.38, 0, -0.022, -0.34, darkMetal);
-      addBox(0.075, 0.055, 0.16, 0, -0.025, -0.28, gripMat);
       addBox(0.094, 0.02, 0.2, 0, 0.02, -0.02, accentMat);
-      muzzleLocalOffset.set(0.24, -0.17, -0.98);
     } else if (weapon.id === 'sniper-rifle') {
       addBox(0.07, 0.085, 0.44, 0, 0, 0.02, darkMetal);
-      addBox(0.055, 0.08, 0.26, 0, -0.01, 0.32, gripMat);
-      addBox(0.045, 0.12, 0.055, 0, -0.095, 0.12, gripMat, 0.18);
       addCyl(0.016, 0.02, 0.62, 0, 0.015, -0.48, gunmetal);
       addCyl(0.028, 0.028, 0.28, 0, 0.085, -0.04, darkMetal);
-      addCyl(0.034, 0.034, 0.06, 0, 0.085, -0.19, accentMat);
       addBox(0.074, 0.018, 0.28, 0, 0.01, -0.04, accentMat);
-      muzzleLocalOffset.set(0.22, -0.17, -1.15);
     } else {
-      // Combat Knife: handle, cross-guard, flattened metallic blade with glowing edge
-      addBox(0.034, 0.042, 0.14, 0, -0.02, 0.06, gripMat, 0.18); // Handle
-      addBox(0.075, 0.022, 0.022, 0, 0.015, -0.01, gunmetal); // Cross-guard
-      addBox(0.012, 0.048, 0.26, 0, 0.045, -0.15, bladeMetal, -0.08); // Blade
-      addBox(0.008, 0.01, 0.24, 0, 0.068, -0.15, accentMat, -0.08); // Glowing edge
-      muzzleLocalOffset.set(0.22, -0.16, -0.5);
+      addBox(0.034, 0.042, 0.14, 0, -0.02, 0.06, gripMat, 0.18);
+      addBox(0.012, 0.048, 0.26, 0, 0.045, -0.15, bladeMetal, -0.08);
+      addBox(0.008, 0.01, 0.24, 0, 0.068, -0.15, accentMat, -0.08);
     }
+  }
+
+  function buildWeaponGroup(weapon) {
+    const group = new THREE.Group();
+    const modelPivot = new THREE.Group();
+    group.add(modelPivot);
+
+    const cfg = weapon.model || {};
+    const posOffset = [...(cfg.positionOffset || [0, 0, 0])];
+    const rotDeg = [...(cfg.rotationOffsetDeg || [0, 0, 0])];
+    const userScale = cfg.scale || 1.0;
+    let normScale = 1.0;
+
+    let muzzleLocal = new THREE.Vector3(...(cfg.muzzleOffset || [0, 0.03, -0.4]));
+    let ejectLocal = new THREE.Vector3(...(cfg.ejectOffset || [0.04, 0.03, -0.04]));
+
+    const cloned = cfg.path ? cloneCachedModel(cfg.path) : null;
+    if (cloned) {
+      clonedDisposers.push(cloned.dispose);
+
+      // Compute bounding box and normalize longest axis to targetLength
+      const box = new THREE.Box3().setFromObject(cloned.scene);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const longest = Math.max(size.x, size.y, size.z, 0.001);
+      normScale = (cfg.targetLength || 0.5) / longest;
+
+      modelPivot.add(cloned.scene);
+
+      // Check for optional Muzzle / Eject marker nodes inside the GLB
+      const muzzleNode = cloned.scene.getObjectByName('Muzzle');
+      if (muzzleNode) {
+        muzzleNode.getWorldPosition(muzzleLocal);
+      }
+      const ejectNode = cloned.scene.getObjectByName('Eject');
+      if (ejectNode) {
+        ejectNode.getWorldPosition(ejectLocal);
+      }
+    } else {
+      buildPrimitiveFallback(weapon, modelPivot);
+    }
+
+    function applyModelTransform() {
+      modelPivot.scale.setScalar(normScale * scaleMultiplier);
+      modelPivot.position.set(posOffset[0], posOffset[1], posOffset[2]);
+      modelPivot.rotation.set(
+        THREE.MathUtils.degToRad(rotDeg[0]),
+        THREE.MathUtils.degToRad(rotDeg[1]),
+        THREE.MathUtils.degToRad(rotDeg[2])
+      );
+    }
+
+    let scaleMultiplier = userScale;
+    applyModelTransform();
+
+    // Anchor nodes inside weaponGroup so muzzle/eject track live animations
+    const muzzleAnchor = new THREE.Object3D();
+    muzzleAnchor.position.copy(muzzleLocal);
+    group.add(muzzleAnchor);
+
+    const ejectAnchor = new THREE.Object3D();
+    ejectAnchor.position.copy(ejectLocal);
+    group.add(ejectAnchor);
 
     const hipPos =
       weapon.type === 'melee'
         ? new THREE.Vector3(0.24, -0.22, -0.42)
         : new THREE.Vector3(0.26, -0.24, -0.46);
-    const adsPos = new THREE.Vector3(0.0, -0.145, -0.36);
+    const adsBase = new THREE.Vector3(0.0, -0.145, -0.36);
+    if (cfg.adsPositionOffset) {
+      adsBase.x += cfg.adsPositionOffset[0];
+      adsBase.y += cfg.adsPositionOffset[1];
+      adsBase.z += cfg.adsPositionOffset[2];
+    }
 
     group.visible = false;
     vmScene.add(group);
@@ -145,9 +174,19 @@ export function createViewmodel(loadout, aspect) {
     return {
       weapon,
       group,
-      muzzleLocalOffset,
+      modelPivot,
+      muzzleAnchor,
+      ejectAnchor,
       hipPos,
-      adsPos,
+      adsPos: adsBase,
+      posOffset,
+      rotDeg,
+      getScale: () => scaleMultiplier,
+      setScale: (s) => {
+        scaleMultiplier = Math.max(0.2, Math.min(3.0, s));
+        applyModelTransform();
+      },
+      applyModelTransform,
     };
   }
 
@@ -155,7 +194,7 @@ export function createViewmodel(loadout, aspect) {
   let activeSlotIdx = 0;
   slotEntries[0].group.visible = true;
 
-  // Shared animation state
+  // Animation state
   let drawElapsed = 0;
   let drawDuration = loadout[0].drawTime || 0.35;
   let holsterActive = false;
@@ -168,10 +207,11 @@ export function createViewmodel(loadout, aspect) {
   let adsBlend = 0;
   let sprintBlend = 0;
 
-  // Knife swing state
   let swingType = null; // 'slash-rtl' | 'slash-ltr' | 'stab'
   let swingElapsed = 0;
   let swingDuration = 0.35;
+
+  const _tmpAnchorPos = new THREE.Vector3();
 
   return {
     setActiveSlot(slotIndex) {
@@ -226,7 +266,6 @@ export function createViewmodel(loadout, aspect) {
       const weaponGroup = entry.group;
       weaponGroup.visible = !isScoped;
 
-      // Holster & draw vertical offsets
       let switchDrop = 0;
       let switchTilt = 0;
 
@@ -260,7 +299,6 @@ export function createViewmodel(loadout, aspect) {
       recoilOffsetZ *= recoilDecay;
       recoilRotX *= recoilDecay;
 
-      // Reload animation (guns)
       let reloadDipY = 0;
       let reloadRotX = 0;
       let reloadRotZ = 0;
@@ -271,7 +309,7 @@ export function createViewmodel(loadout, aspect) {
         reloadRotZ = 0.45 * wave;
       }
 
-      // Knife swing animations
+      // Karambit slash & curved stab animations
       let swingOffsetX = 0;
       let swingOffsetY = 0;
       let swingOffsetZ = 0;
@@ -284,23 +322,24 @@ export function createViewmodel(loadout, aspect) {
         const t = Math.min(1, swingElapsed / swingDuration);
         const arc = Math.sin(t * Math.PI);
         if (swingType === 'slash-rtl') {
-          swingOffsetX = (0.14 - t * 0.46) * arc;
-          swingOffsetY = (0.08 - t * 0.18) * arc;
-          swingOffsetZ = -0.14 * arc;
-          swingRotY = (0.6 - t * 1.4) * arc;
-          swingRotZ = 0.75 * arc;
+          swingOffsetX = (0.15 - t * 0.48) * arc;
+          swingOffsetY = (0.09 - t * 0.2) * arc;
+          swingOffsetZ = -0.15 * arc;
+          swingRotY = (0.65 - t * 1.55) * arc;
+          swingRotZ = 0.9 * arc;
         } else if (swingType === 'slash-ltr') {
-          swingOffsetX = (-0.28 + t * 0.42) * arc;
-          swingOffsetY = (0.06 - t * 0.14) * arc;
-          swingOffsetZ = -0.14 * arc;
-          swingRotY = (-0.6 + t * 1.4) * arc;
-          swingRotZ = -0.75 * arc;
+          swingOffsetX = (-0.3 + t * 0.44) * arc;
+          swingOffsetY = (0.07 - t * 0.16) * arc;
+          swingOffsetZ = -0.15 * arc;
+          swingRotY = (-0.65 + t * 1.55) * arc;
+          swingRotZ = -0.9 * arc;
         } else {
-          // Heavy stab: wind up back, then thrust forward
-          const thrust = t < 0.35 ? -t / 0.35 : Math.sin(((t - 0.35) / 0.65) * Math.PI);
-          swingOffsetZ = t < 0.35 ? 0.08 * (t / 0.35) : -0.28 * thrust;
-          swingOffsetX = -0.1 * Math.max(0, thrust);
-          swingRotX = t < 0.35 ? 0.25 : -0.45 * Math.max(0, thrust);
+          // Karambit curved-blade forward hook stab
+          const thrust = t < 0.32 ? -t / 0.32 : Math.sin(((t - 0.32) / 0.68) * Math.PI);
+          swingOffsetZ = t < 0.32 ? 0.08 * (t / 0.32) : -0.3 * thrust;
+          swingOffsetX = -0.11 * Math.max(0, thrust);
+          swingRotX = t < 0.32 ? 0.28 : -0.55 * Math.max(0, thrust);
+          swingRotZ = 0.35 * Math.max(0, thrust);
         }
         if (t >= 1) {
           swingType = null;
@@ -316,10 +355,43 @@ export function createViewmodel(loadout, aspect) {
         recoilRotX - sprintBlend * 0.25 + reloadRotX + switchTilt + swingRotX;
       weaponGroup.rotation.y = sprintBlend * 0.35 + swingRotY;
       weaponGroup.rotation.z = sprintBlend * 0.2 + reloadRotZ + swingRotZ;
+
+      weaponGroup.updateMatrixWorld(true);
     },
 
     getMuzzleWorldPosition(worldCamera) {
-      return worldCamera.localToWorld(slotEntries[activeSlotIdx].muzzleLocalOffset.clone());
+      const entry = slotEntries[activeSlotIdx];
+      _tmpAnchorPos.copy(entry.muzzleAnchor.position).applyMatrix4(entry.group.matrixWorld);
+      return worldCamera.localToWorld(_tmpAnchorPos.clone());
+    },
+
+    getEjectWorldPosition(worldCamera) {
+      const entry = slotEntries[activeSlotIdx];
+      _tmpAnchorPos.copy(entry.ejectAnchor.position).applyMatrix4(entry.group.matrixWorld);
+      return worldCamera.localToWorld(_tmpAnchorPos.clone());
+    },
+
+    // Dev F4 Model Tuner helpers
+    nudgeActiveModel(dx, dy, dz, rxDeg, ryDeg, rzDeg, dScale) {
+      const e = slotEntries[activeSlotIdx];
+      e.posOffset[0] = Number((e.posOffset[0] + dx).toFixed(3));
+      e.posOffset[1] = Number((e.posOffset[1] + dy).toFixed(3));
+      e.posOffset[2] = Number((e.posOffset[2] + dz).toFixed(3));
+      e.rotDeg[0] = Number((e.rotDeg[0] + rxDeg).toFixed(1));
+      e.rotDeg[1] = Number((e.rotDeg[1] + ryDeg).toFixed(1));
+      e.rotDeg[2] = Number((e.rotDeg[2] + rzDeg).toFixed(1));
+      if (dScale !== 0) e.setScale(Number((e.getScale() + dScale).toFixed(2)));
+      else e.applyModelTransform();
+    },
+
+    getActiveModelConfig() {
+      const e = slotEntries[activeSlotIdx];
+      return {
+        id: e.weapon.id,
+        scale: e.getScale(),
+        positionOffset: [...e.posOffset],
+        rotationOffsetDeg: [...e.rotDeg],
+      };
     },
 
     resize(newAspect) {
@@ -339,6 +411,9 @@ export function createViewmodel(loadout, aspect) {
     dispose() {
       for (const entry of slotEntries) {
         vmScene.remove(entry.group);
+      }
+      for (const disposeClone of clonedDisposers) {
+        disposeClone();
       }
       for (const geo of geometries) geo.dispose();
       for (const mat of materials) mat.dispose();

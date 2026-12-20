@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { PRIMARY_WEAPONS, buildLoadout } from './weapons.js';
+import { PRIMARY_WEAPONS, WEAPONS, buildLoadout } from './weapons.js';
+import { preloadWeaponModels } from './assets/modelLoader.js';
+import { renderWeaponPreviews } from './assets/modelPreview.js';
 import { createWeaponSelectUI } from './ui/weaponSelect.js';
 import { createHudUI } from './ui/hud.js';
 import { createDamageFeedbackUI } from './ui/damageFeedback.js';
@@ -24,7 +26,9 @@ import { createPostProcessing } from './fx/postProcessing.js';
 
 const gameState = createGameState(PRIMARY_WEAPONS[0]);
 let debugVisible = false;
+let tunerActive = false;
 let stateBeforePause = GAME_STATES.PLAYING;
+const debugTunerEl = document.getElementById('debug-tuner');
 
 // DOM references
 const canvas = document.getElementById('game-canvas');
@@ -490,6 +494,7 @@ function startGame(weapon) {
     currentWeaponSystem.on('weaponSwitch', ({ weapon: newWeapon }) => {
       soundSystem.playWeaponSwitch(newWeapon);
       hudUI.showWeaponSwitchPopup(newWeapon);
+      updateTunerReadout();
     }),
     currentWeaponSystem.on('meleeSwing', ({ isHeavy }) => {
       soundSystem.playKnifeSwing(isHeavy);
@@ -668,6 +673,14 @@ const weaponSelectUI = createWeaponSelectUI({
   onUiHover: () => soundSystem.playUiHover(),
 });
 
+// Preload all 5 weapon .glb models in background on menu startup
+preloadWeaponModels(WEAPONS, (progress, loaded, total) => {
+  weaponSelectUI.setLoadingProgress(progress, loaded, total);
+}).then(() => {
+  const previews = renderWeaponPreviews(PRIMARY_WEAPONS);
+  weaponSelectUI.setPreviewImages(previews);
+});
+
 const gameOverUI = createGameOverUI({
   container: gameOverOverlay,
   onPlayAgain: () => startGame(gameState.getSelectedWeapon()),
@@ -695,19 +708,82 @@ pauseMenuBtn.addEventListener('click', (event) => {
   returnToMenu();
 });
 
-// Escape closes Settings if open, or pauses gameplay if pointer lock wasn't active
-window.addEventListener('keydown', (event) => {
-  if (event.key !== 'Escape') return;
-  if (settingsUI.isOpen()) {
-    settingsUI.close();
+// Fallback Escape pause & Dev F4 Model Tuner (when F3 debug overlay is on)
+function updateTunerReadout() {
+  if (!debugTunerEl) return;
+  if (!debugVisible || !tunerActive || !currentViewmodel) {
+    debugTunerEl.classList.add('hidden');
     return;
   }
-  if (
-    isActiveGameplayState(gameState.getState()) &&
-    input &&
-    !input.isPointerLocked()
-  ) {
-    gameState.setState(GAME_STATES.PAUSED);
+  const cfg = currentViewmodel.getActiveModelConfig();
+  debugTunerEl.classList.remove('hidden');
+  debugTunerEl.textContent =
+    `TUNER [F4]: pos=[${cfg.positionOffset.join(', ')}] rot=[${cfg.rotationOffsetDeg.join(', ')}] scale=${cfg.scale} (C=copy)`;
+}
+
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    if (settingsUI.isOpen()) {
+      settingsUI.close();
+      return;
+    }
+    if (
+      isActiveGameplayState(gameState.getState()) &&
+      input &&
+      !input.isPointerLocked()
+    ) {
+      gameState.setState(GAME_STATES.PAUSED);
+    }
+    return;
+  }
+
+  if (debugVisible && event.code === 'F4' && !event.repeat && currentViewmodel) {
+    event.preventDefault();
+    tunerActive = !tunerActive;
+    updateTunerReadout();
+    return;
+  }
+
+  if (!debugVisible || !tunerActive || !currentViewmodel) return;
+
+  const shift = event.shiftKey;
+  const posStep = 0.01;
+  const rotStep = 5;
+  let handled = true;
+
+  if (event.code === 'ArrowLeft') {
+    if (shift) currentViewmodel.nudgeActiveModel(0, 0, 0, 0, -rotStep, 0, 0);
+    else currentViewmodel.nudgeActiveModel(-posStep, 0, 0, 0, 0, 0, 0);
+  } else if (event.code === 'ArrowRight') {
+    if (shift) currentViewmodel.nudgeActiveModel(0, 0, 0, 0, rotStep, 0, 0);
+    else currentViewmodel.nudgeActiveModel(posStep, 0, 0, 0, 0, 0, 0);
+  } else if (event.code === 'ArrowUp') {
+    if (shift) currentViewmodel.nudgeActiveModel(0, 0, 0, rotStep, 0, 0, 0);
+    else currentViewmodel.nudgeActiveModel(0, posStep, 0, 0, 0, 0, 0);
+  } else if (event.code === 'ArrowDown') {
+    if (shift) currentViewmodel.nudgeActiveModel(0, 0, 0, -rotStep, 0, 0, 0);
+    else currentViewmodel.nudgeActiveModel(0, -posStep, 0, 0, 0, 0, 0);
+  } else if (event.code === 'PageUp') {
+    if (shift) currentViewmodel.nudgeActiveModel(0, 0, 0, 0, 0, rotStep, 0);
+    else currentViewmodel.nudgeActiveModel(0, 0, -posStep, 0, 0, 0, 0);
+  } else if (event.code === 'PageDown') {
+    if (shift) currentViewmodel.nudgeActiveModel(0, 0, 0, 0, 0, -rotStep, 0);
+    else currentViewmodel.nudgeActiveModel(0, 0, posStep, 0, 0, 0, 0);
+  } else if (event.code === 'Equal') {
+    currentViewmodel.nudgeActiveModel(0, 0, 0, 0, 0, 0, 0.05);
+  } else if (event.code === 'Minus') {
+    currentViewmodel.nudgeActiveModel(0, 0, 0, 0, 0, 0, -0.05);
+  } else if (event.code === 'KeyC' && !event.repeat) {
+    const json = JSON.stringify(currentViewmodel.getActiveModelConfig(), null, 2);
+    console.log('[ModelTuner Config]\n' + json);
+    navigator.clipboard?.writeText(json).catch(() => {});
+  } else {
+    handled = false;
+  }
+
+  if (handled) {
+    event.preventDefault();
+    updateTunerReadout();
   }
 });
 

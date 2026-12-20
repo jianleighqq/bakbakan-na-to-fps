@@ -98,11 +98,17 @@ export function createWeaponSelectUI({
         </div>
         <div id="menu-records" class="menu-records"></div>
         <div class="menu-actions">
+          <div id="preload-status" class="preload-status">
+            <span id="preload-text" class="preload-text">Loading models...</span>
+            <div class="preload-track">
+              <div id="preload-bar" class="preload-bar"></div>
+            </div>
+          </div>
           <button type="button" id="menu-settings-btn" class="pause-menu-btn">
             Settings
           </button>
-          <button type="button" id="start-game-btn" class="start-button">
-            START GAME
+          <button type="button" id="start-game-btn" class="start-button" disabled>
+            Loading...
           </button>
         </div>
       </footer>
@@ -114,6 +120,9 @@ export function createWeaponSelectUI({
   const recordsEl = container.querySelector('#menu-records');
   const startBtn = container.querySelector('#start-game-btn');
   const settingsBtn = container.querySelector('#menu-settings-btn');
+  const preloadStatusEl = container.querySelector('#preload-status');
+  const preloadTextEl = container.querySelector('#preload-text');
+  const preloadBarEl = container.querySelector('#preload-bar');
 
   function refreshRecords() {
     const { highScore, bestWave } = loadBestRecords();
@@ -163,6 +172,9 @@ export function createWeaponSelectUI({
         <h2 class="weapon-name">${weapon.name}</h2>
         <span class="weapon-tag">${weapon.automatic ? 'AUTO' : 'SEMI'}</span>
       </div>
+      <div class="weapon-preview-slot hidden">
+        <img class="weapon-preview-img" alt="${weapon.name} preview" />
+      </div>
       <p class="weapon-desc">${weapon.description}</p>
       <div class="weapon-stats">${statsHtml}</div>
     `;
@@ -209,6 +221,28 @@ export function createWeaponSelectUI({
     },
     getSelectedWeapon() {
       return selectedWeapon;
+    },
+    setLoadingProgress(progress, loaded, total) {
+      const pct = Math.round(progress * 100);
+      preloadBarEl.style.width = `${pct}%`;
+      preloadTextEl.textContent = `Loading models (${loaded}/${total})...`;
+      if (progress >= 1) {
+        preloadStatusEl.classList.add('hidden');
+        startBtn.disabled = false;
+        startBtn.textContent = 'START GAME';
+      }
+    },
+    setPreviewImages(previewMap) {
+      for (const [id, dataUrl] of previewMap.entries()) {
+        const btn = cardButtons.get(id);
+        if (!btn) continue;
+        const slot = btn.querySelector('.weapon-preview-slot');
+        const img = btn.querySelector('.weapon-preview-img');
+        if (slot && img && dataUrl) {
+          img.src = dataUrl;
+          slot.classList.remove('hidden');
+        }
+      }
     },
   };
 }

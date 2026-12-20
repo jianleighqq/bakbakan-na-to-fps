@@ -5,6 +5,10 @@
  * - Slot 1: Primary weapon selected in menu (Assault Rifle, Shotgun, Sniper Rifle)
  * - Slot 2: Pistol (always equipped secondary)
  * - Slot 3: Knife (always equipped melee)
+ *
+ * Note: All 5 .glb models point along +Z in their source files, so
+ * rotationOffsetDeg defaults to [0, 180, 0] to face -Z in the viewmodel.
+ * muzzleOffset and ejectOffset are best-guess defaults and can be tuned via F3 -> F4.
  */
 
 export const PRIMARY_WEAPONS = [
@@ -25,6 +29,16 @@ export const PRIMARY_WEAPONS = [
     automatic: true,
     moveSpeedMultiplier: 1.0,
     color: '#f59e0b',
+    model: {
+      path: '/models/weapons/tactical_carbine.glb',
+      targetLength: 0.72,
+      scale: 1.0,
+      positionOffset: [0, -0.02, -0.05],
+      rotationOffsetDeg: [0, 180, 0],
+      adsPositionOffset: [0, -0.025, 0.04],
+      muzzleOffset: [0, 0.03, -0.44],
+      ejectOffset: [0.04, 0.03, -0.04],
+    },
   },
   {
     id: 'shotgun',
@@ -43,6 +57,16 @@ export const PRIMARY_WEAPONS = [
     automatic: false,
     moveSpeedMultiplier: 0.98,
     color: '#ef4444',
+    model: {
+      path: '/models/weapons/shotgun.glb',
+      targetLength: 0.68,
+      scale: 1.0,
+      positionOffset: [0, -0.01, -0.08],
+      rotationOffsetDeg: [0, 180, 0],
+      adsPositionOffset: [0, -0.015, 0.04],
+      muzzleOffset: [0, 0.03, -0.46],
+      ejectOffset: [0.04, 0.02, -0.04],
+    },
   },
   {
     id: 'sniper-rifle',
@@ -61,6 +85,16 @@ export const PRIMARY_WEAPONS = [
     automatic: false,
     moveSpeedMultiplier: 0.9,
     color: '#a855f7',
+    model: {
+      path: '/models/weapons/sniper_rifle.glb',
+      targetLength: 1.05,
+      scale: 1.0,
+      positionOffset: [0, -0.02, -0.14],
+      rotationOffsetDeg: [0, 180, 0],
+      adsPositionOffset: [0, -0.02, 0.02],
+      muzzleOffset: [0, 0.03, -0.68],
+      ejectOffset: [0.05, 0.03, -0.05],
+    },
   },
 ];
 
@@ -81,6 +115,16 @@ export const PISTOL_WEAPON = {
   automatic: false,
   moveSpeedMultiplier: 1.02,
   color: '#38bdf8',
+  model: {
+    path: '/models/weapons/pistol.glb',
+    targetLength: 0.26,
+    scale: 1.0,
+    positionOffset: [0, -0.01, -0.02],
+    rotationOffsetDeg: [0, 180, 0],
+    adsPositionOffset: [0, -0.015, 0.03],
+    muzzleOffset: [0, 0.03, -0.17],
+    ejectOffset: [0.03, 0.03, -0.02],
+  },
 };
 
 export const KNIFE_WEAPON = {
@@ -88,7 +132,7 @@ export const KNIFE_WEAPON = {
   name: 'Combat Knife',
   slot: 3,
   type: 'melee',
-  description: 'Fast tactical blade for silent close-quarters slashes and heavy backstabs.',
+  description: 'Curved tactical karambit for fast close-quarters slashes and heavy backstabs.',
   damage: 50,
   heavyDamage: 90,
   attackRate: 1.6, // slashes per second
@@ -100,6 +144,15 @@ export const KNIFE_WEAPON = {
   drawTime: 0.22,
   moveSpeedMultiplier: 1.15,
   color: '#22d3ee',
+  model: {
+    path: '/models/weapons/karambit.glb',
+    targetLength: 0.24,
+    scale: 1.0,
+    positionOffset: [0, -0.02, -0.02],
+    rotationOffsetDeg: [10, 180, -15],
+    muzzleOffset: [0, 0, -0.16],
+    ejectOffset: [0, 0, 0],
+  },
 };
 
 export const WEAPONS = [...PRIMARY_WEAPONS, PISTOL_WEAPON, KNIFE_WEAPON];
