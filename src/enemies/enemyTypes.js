@@ -46,6 +46,20 @@ export const ENEMY_TYPES = [
     scale: 1.02,
     behavior: 'ranged',
   },
+  {
+    id: 'boss-grunt',
+    name: 'Titan Grunt',
+    health: 450,
+    speed: 3.3,
+    damage: 28,
+    attackRange: 2.6,
+    attackCooldown: 1.35,
+    scoreValue: 500,
+    color: '#e11d48',
+    scale: 1.65,
+    behavior: 'melee',
+    isBoss: true,
+  },
 ];
 
 /**

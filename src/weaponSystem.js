@@ -254,6 +254,8 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
     const muzzleWorld = viewmodel.getMuzzleWorldPosition(camera);
     triggerMuzzleFlash(muzzleWorld);
 
+    let anyEnemyHitThisShot = false;
+
     // Cast one ray per pellet (1 for rifles/pistol, 8 for shotgun)
     for (let i = 0; i < weapon.pellets; i++) {
       const angle = Math.random() * Math.PI * 2;
@@ -282,6 +284,7 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
         closestEnemy && (!closestArena || closestEnemy.distance <= closestArena.distance);
 
       if (hitEnemy) {
+        anyEnemyHitThisShot = true;
         const baseDmg = computeDamage(closestEnemy.distance);
         const result = enemyManager.handleWeaponHit(closestEnemy, baseDmg, pelletDir);
 
@@ -329,6 +332,7 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
       weapon,
       ammo,
       maxAmmo: weapon.magazineSize,
+      hitEnemy: anyEnemyHitThisShot,
     });
 
     // Empty magazine triggers an automatic reload
@@ -344,6 +348,14 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
     on: emitter.on,
 
     cancelReload,
+
+    refillMagazine() {
+      if (reloading) {
+        reloading = false;
+        reloadElapsed = 0;
+      }
+      ammo = weapon.magazineSize;
+    },
 
     /**
      * Update cooldowns, reload progress, spread, ADS zoom, firing, and pools.

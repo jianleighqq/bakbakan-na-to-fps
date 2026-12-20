@@ -19,15 +19,56 @@
     <!-- Pooled floating damage numbers container -->
     <div id="damage-numbers-layer" class="damage-numbers-layer" aria-hidden="true"></div>
 
-    <!-- In-game HUD overlay (top-left corner) -->
+    <!-- Top-left HUD: Health bar + Weapon badge -->
     <div id="hud-overlay" class="hud-overlay hidden" aria-live="polite">
+      <div id="health-panel" class="health-panel">
+        <div class="health-header">
+          <span class="health-label">HP</span>
+          <span id="health-value" class="health-value">100</span>
+        </div>
+        <div class="health-track">
+          <div id="health-fill" class="health-fill"></div>
+        </div>
+      </div>
+
       <div class="hud-badge">
         <span id="hud-weapon-dot" class="hud-weapon-dot"></span>
         <span id="hud-weapon-label">Playing with: —</span>
       </div>
       <div class="hud-hint">
-        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS &nbsp;|&nbsp; <kbd>F3</kbd> Debug (<kbd>T</kbd>/<kbd>Y</kbd> Spawn)
+        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS &nbsp;|&nbsp; <kbd>F3</kbd> Debug
       </div>
+    </div>
+
+    <!-- Top-center HUD: Wave, Enemies Remaining, Banner & Pickup Toast -->
+    <div id="wave-hud" class="wave-hud hidden" aria-live="polite">
+      <div class="wave-pill">
+        <span id="wave-label" class="wave-label">WAVE 1</span>
+        <span class="wave-sep">|</span>
+        <span id="enemies-left-label" class="enemies-left">ENEMIES: 0</span>
+      </div>
+      <div id="wave-banner" class="wave-banner hidden"></div>
+      <div id="pickup-toast" class="pickup-toast hidden"></div>
+    </div>
+
+    <!-- Top-right HUD: Score, Combo, Kills -->
+    <div id="score-hud" class="score-hud hidden" aria-live="polite">
+      <div class="score-main">
+        <span class="score-label">SCORE</span>
+        <span id="score-value" class="score-value">0</span>
+      </div>
+      <div class="score-sub">
+        <span id="combo-badge" class="combo-badge">x1</span>
+        <span id="kills-value" class="kills-value">KILLS: 0</span>
+      </div>
+    </div>
+
+    <!-- Right-side Kill Feed -->
+    <div id="kill-feed" class="kill-feed hidden" aria-live="polite"></div>
+
+    <!-- Bottom-left Minimap Radar -->
+    <div id="minimap-wrap" class="minimap-wrap hidden" aria-hidden="true">
+      <canvas id="minimap-canvas" width="136" height="136"></canvas>
     </div>
 
     <!-- Dynamic center crosshair + hit marker -->
@@ -70,7 +111,7 @@
       <div id="ammo-weapon-name" class="ammo-weapon-name">—</div>
     </div>
 
-    <!-- Debug overlay (top-right corner, toggled with F3) -->
+    <!-- Debug overlay (toggled with F3) -->
     <div id="debug-overlay" class="debug-overlay hidden">
       <div id="debug-fps">FPS: 0</div>
       <div id="debug-pos">POS: 0.00, 0.00, 0.00</div>
@@ -90,17 +131,8 @@
       </div>
     </div>
 
-    <!-- Death overlay -->
-    <div id="death-overlay" class="death-overlay hidden">
-      <div class="death-card">
-        <span class="death-eyebrow">Signal Lost</span>
-        <h2 class="death-title">YOU DIED</h2>
-        <p class="death-subtitle">Your vitals dropped to zero in the arena.</p>
-        <button type="button" id="death-menu-btn" class="pause-menu-btn">
-          Back to Menu
-        </button>
-      </div>
-    </div>
+    <!-- Full Game Over Screen -->
+    <div id="game-over-overlay" class="death-overlay hidden"></div>
 
     <!-- Weapon Select menu overlay (visible in MENU state) -->
     <div id="weapon-select-overlay" class="menu-overlay"></div>

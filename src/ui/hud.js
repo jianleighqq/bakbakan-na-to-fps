@@ -2,17 +2,40 @@ import * as THREE from 'three';
 
 const DAMAGE_NUM_POOL_SIZE = 16;
 const DAMAGE_NUM_DURATION = 0.65;
+const KILL_FEED_MAX = 4;
+const KILL_FEED_DURATION = 3.5;
 
 /**
- * In-Game HUD Manager
+ * Full In-Game HUD Manager
  *
- * Updates the dynamic center crosshair, hit marker, pooled floating damage
- * numbers, sniper scope overlay, bottom-right ammo & reload bar, and F3 debug.
+ * Manages health bar, wave banner & pickup toast, score/combo/kills,
+ * kill feed, minimap radar, dynamic crosshair & hit marker, pooled floating
+ * damage numbers, sniper scope, ammo/reload bar, and F3 debug overlay.
+ * Caches text values so DOM updates only happen when values change.
  */
 export function createHudUI() {
   const hudOverlay = document.getElementById('hud-overlay');
+  const healthPanelEl = document.getElementById('health-panel');
+  const healthValueEl = document.getElementById('health-value');
+  const healthFillEl = document.getElementById('health-fill');
   const hudWeaponLabel = document.getElementById('hud-weapon-label');
   const hudWeaponDot = document.getElementById('hud-weapon-dot');
+
+  const waveHudEl = document.getElementById('wave-hud');
+  const waveLabelEl = document.getElementById('wave-label');
+  const enemiesLeftEl = document.getElementById('enemies-left-label');
+  const waveBannerEl = document.getElementById('wave-banner');
+  const pickupToastEl = document.getElementById('pickup-toast');
+
+  const scoreHudEl = document.getElementById('score-hud');
+  const scoreValueEl = document.getElementById('score-value');
+  const comboBadgeEl = document.getElementById('combo-badge');
+  const killsValueEl = document.getElementById('kills-value');
+
+  const killFeedEl = document.getElementById('kill-feed');
+  const minimapWrapEl = document.getElementById('minimap-wrap');
+  const minimapCanvas = document.getElementById('minimap-canvas');
+  const minimapCtx = minimapCanvas.getContext('2d');
 
   const crosshairEl = document.getElementById('crosshair');
   const crosshairTop = document.getElementById('crosshair-top');
@@ -38,6 +61,24 @@ export function createHudUI() {
   const debugEnemiesEl = document.getElementById('debug-enemies');
 
   let hitMarkerTimer = 0;
+  let bannerTimer = 0;
+  let toastTimer = 0;
+
+  // Cached values to avoid redundant DOM writes
+  const last = {
+    hp: -1,
+    wave: -1,
+    enemiesLeft: -1,
+    score: -1,
+    combo: -1,
+    kills: -1,
+    ammo: -1,
+    maxAmmo: -1,
+    reloadPct: -1,
+  };
+
+  // Kill feed entries (capped at KILL_FEED_MAX)
+  const killEntries = [];
 
   // Pooled floating damage numbers
   const dmgPool = [];
@@ -62,6 +103,72 @@ export function createHudUI() {
     }
   }
 
+  function clearKillFeed() {
+    while (killEntries.length > 0) {
+      const entry = killEntries.pop();
+      entry.el.remove();
+    }
+  }
+
+  function drawMinimap(player, enemyManager, arena) {
+    if (!arena || !player) return;
+    const size = minimapCanvas.width;
+    const half = arena.arenaHalfSize;
+    const scale = size / (half * 2);
+
+    minimapCtx.clearRect(0, 0, size, size);
+    minimapCtx.fillStyle = 'rgba(6, 11, 22, 0.9)';
+    minimapCtx.fillRect(0, 0, size, size);
+
+    // Draw obstacle boxes
+    minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+    for (let i = 0; i < arena.colliders.length; i++) {
+      const col = arena.colliders[i];
+      if (col.type === 'ramp') continue;
+      if (col.maxY > 5.5 && (col.maxX - col.minX > 40 || col.maxZ - col.minZ > 40)) continue;
+      const x = (col.minX + half) * scale;
+      const y = (col.minZ + half) * scale;
+      const w = Math.max(2, (col.maxX - col.minX) * scale);
+      const h = Math.max(2, (col.maxZ - col.minZ) * scale);
+      minimapCtx.fillRect(x, y, w, h);
+    }
+
+    // Draw alive enemy dots
+    if (enemyManager) {
+      const enemies = enemyManager.getEnemies();
+      for (let i = 0; i < enemies.length; i++) {
+        const e = enemies[i];
+        if (!e.isAlive()) continue;
+        const ep = e.getPosition();
+        const ex = (ep.x + half) * scale;
+        const ey = (ep.z + half) * scale;
+        minimapCtx.fillStyle = e.type.color;
+        minimapCtx.beginPath();
+        minimapCtx.arc(ex, ey, e.type.isBoss ? 4.2 : 2.6, 0, Math.PI * 2);
+        minimapCtx.fill();
+      }
+    }
+
+    // Draw player triangle with facing direction
+    const pPos = player.getPosition();
+    const px = (pPos.x + half) * scale;
+    const py = (pPos.z + half) * scale;
+    const yaw = player.getYaw();
+
+    minimapCtx.save();
+    minimapCtx.translate(px, py);
+    // Camera forward is (-sin(yaw), -cos(yaw)) in XZ
+    minimapCtx.rotate(-yaw);
+    minimapCtx.fillStyle = '#38bdf8';
+    minimapCtx.beginPath();
+    minimapCtx.moveTo(0, -5.5);
+    minimapCtx.lineTo(4, 4.5);
+    minimapCtx.lineTo(-4, 4.5);
+    minimapCtx.closePath();
+    minimapCtx.fill();
+    minimapCtx.restore();
+  }
+
   return {
     show(weapon) {
       hudWeaponLabel.textContent = `Playing with: ${weapon.name}`;
@@ -73,25 +180,80 @@ export function createHudUI() {
       reloadBarEl.style.background = weapon.color;
 
       hudOverlay.classList.remove('hidden');
+      waveHudEl.classList.remove('hidden');
+      scoreHudEl.classList.remove('hidden');
+      killFeedEl.classList.remove('hidden');
+      minimapWrapEl.classList.remove('hidden');
       ammoHudEl.classList.remove('hidden');
       crosshairEl.classList.remove('hidden');
       scopeOverlay.classList.add('hidden');
       hitMarkerEl.classList.add('hidden');
+      waveBannerEl.classList.add('hidden');
+      pickupToastEl.classList.add('hidden');
+
       clearFloatingNumbers();
+      clearKillFeed();
+      for (const k of Object.keys(last)) last[k] = -1;
     },
 
     hide() {
       hudOverlay.classList.add('hidden');
+      waveHudEl.classList.add('hidden');
+      scoreHudEl.classList.add('hidden');
+      killFeedEl.classList.add('hidden');
+      minimapWrapEl.classList.add('hidden');
       ammoHudEl.classList.add('hidden');
       crosshairEl.classList.add('hidden');
       scopeOverlay.classList.add('hidden');
       debugOverlay.classList.add('hidden');
       hitMarkerEl.classList.add('hidden');
+      waveBannerEl.classList.add('hidden');
+      pickupToastEl.classList.add('hidden');
+
       clearFloatingNumbers();
+      clearKillFeed();
     },
 
     setDebugVisible(visible) {
       debugOverlay.classList.toggle('hidden', !visible);
+    },
+
+    showBanner(text, { duration = 2.0, isBoss = false } = {}) {
+      waveBannerEl.textContent = text;
+      waveBannerEl.classList.toggle('boss', isBoss);
+      waveBannerEl.classList.remove('hidden');
+      bannerTimer = duration;
+    },
+
+    showPickupToast(text) {
+      pickupToastEl.textContent = text;
+      pickupToastEl.classList.remove('hidden');
+      toastTimer = 1.6;
+    },
+
+    addKillFeedEntry({ enemyName, color, isHeadshot }) {
+      if (killEntries.length >= KILL_FEED_MAX) {
+        const oldest = killEntries.shift();
+        oldest.el.remove();
+      }
+
+      const el = document.createElement('div');
+      el.className = 'kill-entry';
+      el.style.borderRightColor = color;
+
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = `Eliminated ${enemyName}`;
+      el.appendChild(nameSpan);
+
+      if (isHeadshot) {
+        const hsSpan = document.createElement('span');
+        hsSpan.className = 'kill-hs';
+        hsSpan.textContent = 'HEADSHOT';
+        el.appendChild(hsSpan);
+      }
+
+      killFeedEl.appendChild(el);
+      killEntries.push({ el, age: 0 });
     },
 
     triggerHitMarker({ isHeadshot = false, killed = false } = {}) {
@@ -113,15 +275,81 @@ export function createHudUI() {
       slot.el.classList.remove('hidden');
     },
 
-    update(dt, { weaponSystem, player, enemyManager, camera, fps, debugVisible }) {
+    update(dt, { weaponSystem, player, enemyManager, waveManager, scoreSystem, arena, camera, fps, debugVisible }) {
+      // 1. Health bar
+      const hp = Math.round(player.getHealth());
+      if (hp !== last.hp) {
+        last.hp = hp;
+        healthValueEl.textContent = String(hp);
+        healthFillEl.style.width = `${Math.max(0, Math.min(100, hp))}%`;
+        healthPanelEl.classList.toggle('low-health', hp <= 30);
+      }
+
+      // 2. Wave & enemies remaining
+      if (waveManager) {
+        const w = waveManager.getCurrentWave();
+        const rem = waveManager.getEnemiesRemaining();
+        if (w !== last.wave) {
+          last.wave = w;
+          waveLabelEl.textContent = `WAVE ${w}`;
+        }
+        if (rem !== last.enemiesLeft) {
+          last.enemiesLeft = rem;
+          enemiesLeftEl.textContent = `ENEMIES: ${rem}`;
+        }
+      }
+
+      // 3. Score, combo, kills
+      if (scoreSystem) {
+        const s = scoreSystem.getScore();
+        const c = scoreSystem.getCombo();
+        const k = scoreSystem.getKills();
+        if (s !== last.score) {
+          last.score = s;
+          scoreValueEl.textContent = s.toLocaleString();
+        }
+        if (c !== last.combo) {
+          last.combo = c;
+          comboBadgeEl.textContent = `x${c}`;
+        }
+        if (k !== last.kills) {
+          last.kills = k;
+          killsValueEl.textContent = `KILLS: ${k}`;
+        }
+      }
+
+      // 4. Banner & pickup toast timers
+      if (bannerTimer > 0) {
+        bannerTimer -= dt;
+        if (bannerTimer <= 0) {
+          waveBannerEl.classList.add('hidden');
+        }
+      }
+      if (toastTimer > 0) {
+        toastTimer -= dt;
+        if (toastTimer <= 0) {
+          pickupToastEl.classList.add('hidden');
+        }
+      }
+
+      // 5. Kill feed fade-out
+      for (let i = killEntries.length - 1; i >= 0; i--) {
+        const entry = killEntries[i];
+        entry.age += dt;
+        if (entry.age >= KILL_FEED_DURATION) {
+          entry.el.remove();
+          killEntries.splice(i, 1);
+        } else if (entry.age > KILL_FEED_DURATION - 0.6) {
+          entry.el.style.opacity = String((KILL_FEED_DURATION - entry.age) / 0.6);
+        }
+      }
+
+      // 6. Minimap
+      drawMinimap(player, enemyManager, arena);
+
+      // 7. Crosshair & sniper scope
       const spread = weaponSystem.getCurrentSpread();
       const isScoped = weaponSystem.isScoped();
-      const isReloading = weaponSystem.isReloading();
-      const reloadProgress = weaponSystem.getReloadProgress();
-      const ammo = weaponSystem.getAmmo();
-      const maxAmmo = weaponSystem.getMaxAmmo();
-
-      // Dynamic crosshair & sniper scope
       crosshairEl.classList.toggle('hidden', isScoped);
       scopeOverlay.classList.toggle('hidden', !isScoped);
 
@@ -140,7 +368,7 @@ export function createHudUI() {
         }
       }
 
-      // Update pooled floating damage numbers
+      // 8. Pooled floating damage numbers
       const w = window.innerWidth;
       const h = window.innerHeight;
       for (let i = 0; i < dmgPool.length; i++) {
@@ -168,17 +396,31 @@ export function createHudUI() {
         slot.el.style.opacity = String(1 - t);
       }
 
-      // Ammo counter & reload bar
-      ammoCurrentEl.textContent = String(ammo);
-      ammoMaxEl.textContent = String(maxAmmo);
-      ammoCurrentEl.classList.toggle('low-ammo', ammo <= Math.ceil(maxAmmo * 0.25));
+      // 9. Ammo counter & reload bar
+      const ammo = weaponSystem.getAmmo();
+      const maxAmmo = weaponSystem.getMaxAmmo();
+      const isReloading = weaponSystem.isReloading();
+      const reloadPct = isReloading ? Math.round(weaponSystem.getReloadProgress() * 100) : 0;
 
-      reloadBoxEl.classList.toggle('hidden', !isReloading);
-      if (isReloading) {
-        reloadBarEl.style.width = `${Math.round(reloadProgress * 100)}%`;
+      if (ammo !== last.ammo) {
+        last.ammo = ammo;
+        ammoCurrentEl.textContent = String(ammo);
+        ammoCurrentEl.classList.toggle('low-ammo', ammo <= Math.ceil(maxAmmo * 0.25));
+      }
+      if (maxAmmo !== last.maxAmmo) {
+        last.maxAmmo = maxAmmo;
+        ammoMaxEl.textContent = String(maxAmmo);
       }
 
-      // F3 Debug overlay
+      reloadBoxEl.classList.toggle('hidden', !isReloading);
+      if (isReloading && reloadPct !== last.reloadPct) {
+        last.reloadPct = reloadPct;
+        reloadBarEl.style.width = `${reloadPct}%`;
+      } else if (!isReloading) {
+        last.reloadPct = -1;
+      }
+
+      // 10. F3 Debug overlay
       if (debugVisible) {
         const pos = player.getPosition();
         debugFpsEl.textContent = `FPS: ${fps}`;
@@ -186,7 +428,6 @@ export function createHudUI() {
         debugWeaponEl.textContent =
           `AMMO: ${ammo}/${maxAmmo} | SPREAD: ${spread.toFixed(3)} | ${weaponSystem.getFireState()}`;
         const count = enemyManager ? enemyManager.getActiveCount() : 0;
-        const hp = Math.round(player.getHealth());
         debugEnemiesEl.textContent = `ENEMIES: ${count} | HP: ${hp}/${player.getMaxHealth()}`;
       }
     },

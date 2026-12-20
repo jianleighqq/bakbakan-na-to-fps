@@ -117,6 +117,13 @@ export function createPlayerController(camera) {
       }
     },
 
+    heal(amount) {
+      if (dead || amount <= 0) return 0;
+      const before = health;
+      health = Math.min(MAX_HEALTH, health + amount);
+      return Math.round(health - before);
+    },
+
     onDamage(handler) {
       damageListeners.add(handler);
       return () => damageListeners.delete(handler);

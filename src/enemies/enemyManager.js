@@ -175,8 +175,16 @@ export function createEnemyManager({ scene, arena, player }) {
     return new THREE.Vector3(half - 1, 0, -half + 1);
   }
 
-  function spawn(typeId, position) {
-    const type = getEnemyTypeById(typeId) || ENEMY_TYPES[0];
+  function spawn(typeId, position, { healthMult = 1, speedMult = 1 } = {}) {
+    const baseType = getEnemyTypeById(typeId) || ENEMY_TYPES[0];
+    const type =
+      healthMult === 1 && speedMult === 1
+        ? baseType
+        : {
+            ...baseType,
+            health: Math.round(baseType.health * healthMult),
+            speed: baseType.speed * speedMult,
+          };
     const spawnPos = position ? position.clone() : pickSafeEdgeSpawn();
     const id = nextEnemyId++;
 
@@ -345,6 +353,7 @@ export function createEnemyManager({ scene, arena, player }) {
       spawnBloodBurst(hit.point, enemy.type.color);
 
       if (killed) {
+        enemy.lastHitHeadshot = isHeadshot;
         hitboxesDirty = true;
         emit('enemyKilled', enemy);
       }

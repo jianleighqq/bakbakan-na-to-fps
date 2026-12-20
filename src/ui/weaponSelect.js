@@ -1,3 +1,5 @@
+import { loadBestRecords } from '../game/score.js';
+
 /**
  * Weapon Select Menu UI
  *
@@ -84,6 +86,7 @@ export function createWeaponSelectUI({
         <div class="selected-summary">
           Equipped: <strong id="selected-weapon-name"></strong>
         </div>
+        <div id="menu-records" class="menu-records"></div>
         <button type="button" id="start-game-btn" class="start-button">
           START GAME
         </button>
@@ -93,7 +96,14 @@ export function createWeaponSelectUI({
 
   const gridEl = container.querySelector('.weapon-grid');
   const selectedNameEl = container.querySelector('#selected-weapon-name');
+  const recordsEl = container.querySelector('#menu-records');
   const startBtn = container.querySelector('#start-game-btn');
+
+  function refreshRecords() {
+    const { highScore, bestWave } = loadBestRecords();
+    recordsEl.innerHTML =
+      `High Score: <strong>${highScore.toLocaleString()}</strong> &nbsp;|&nbsp; Best Wave: <strong>${bestWave}</strong>`;
+  }
 
   /** @type {Map<string, HTMLButtonElement>} */
   const cardButtons = new Map();
@@ -155,9 +165,11 @@ export function createWeaponSelectUI({
   });
 
   updateSelectionUI();
+  refreshRecords();
 
   return {
     show() {
+      refreshRecords();
       container.classList.remove('hidden');
     },
     hide() {
