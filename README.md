@@ -7,17 +7,6 @@ A fast-paced, wave-based 3D arena first-person shooter running in the browser wi
 
 ---
 
-## Screenshots
-
-> **TODO**: Capture screenshots into [`docs/screenshots/`](docs/screenshots/README.md) and replace the placeholders below:
-> - `docs/screenshots/menu.png` — Loadout Terminal (Weapon Select & 3D Preview)
-> - `docs/screenshots/gameplay.png` — Active Arena Combat & Full HUD
-> - `docs/screenshots/boss-wave.png` — Wave 5 Titan Grunt Boss Encounter
-> - `docs/screenshots/pause.png` — Pause Overlay ("Click to Resume")
-> - `docs/screenshots/game-over.png` — Game Over After-Action Report
-
----
-
 ## Game Overview
 
 - **Genre**: Endless wave-based 3D arena FPS.
