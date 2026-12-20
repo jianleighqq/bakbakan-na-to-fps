@@ -988,6 +988,22 @@ body {
   pointer-events: none;
 }
 
+.crouch-indicator {
+  position: fixed;
+  left: 20px;
+  bottom: 172px;
+  z-index: 10;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(8, 13, 24, 0.82);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #7dd3fc;
+  pointer-events: none;
+}
+
 #minimap-canvas {
   display: block;
   border-radius: 6px;

@@ -35,7 +35,7 @@ function overlapsWallY(py, height, box) {
 /**
  * Verify there is headroom and no blocking box at a candidate step-up position.
  */
-function hasHeadroom(px, py, pz, radius, height, colliders, ignoreBox) {
+export function hasHeadroom(px, py, pz, radius, height, colliders, ignoreBox) {
   for (let i = 0; i < colliders.length; i++) {
     const col = colliders[i];
     if (col === ignoreBox || col.type === 'ramp') continue;

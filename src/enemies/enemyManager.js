@@ -301,13 +301,14 @@ export function createEnemyManager({ scene, arena, player, navGrid }) {
         continue;
       }
 
-      // Player hit check (cylinder/capsule approximation)
+      // Player hit check (follows player's current crouch/stand collider height)
       const dx = pos.x - playerPos.x;
       const dz = pos.z - playerPos.z;
+      const playerH = player.getColliderHeight ? player.getColliderHeight() : 1.85;
       if (
         dx * dx + dz * dz <= 0.55 * 0.55 &&
         pos.y >= playerPos.y &&
-        pos.y <= playerPos.y + 1.85
+        pos.y <= playerPos.y + playerH
       ) {
         player.takeDamage(p.damage, pos);
         p.active = false;

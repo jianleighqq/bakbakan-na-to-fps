@@ -80,6 +80,8 @@ export function createHudUI() {
   const debugEnemiesEl = document.getElementById('debug-enemies');
   const debugPerfEl = document.getElementById('debug-perf');
   const debugNavEl = document.getElementById('debug-nav');
+  const debugCrouchEl = document.getElementById('debug-crouch');
+  const crouchIndicatorEl = document.getElementById('crouch-indicator');
 
   let hitMarkerTimer = 0;
   let bannerTimer = 0;
@@ -111,6 +113,7 @@ export function createHudUI() {
     reloadPct: -1,
     activeSlot: -1,
     weaponId: '',
+    crouched: false,
   };
 
   // Kill feed entries (capped at KILL_FEED_MAX)
@@ -238,6 +241,7 @@ export function createHudUI() {
       waveBannerEl.classList.add('hidden');
       pickupToastEl.classList.add('hidden');
       switchPopupEl.classList.add('hidden');
+      crouchIndicatorEl.classList.add('hidden');
       fpsCounterEl.classList.toggle('hidden', !settingsStore.get().showFps);
 
       clearFloatingNumbers();
@@ -253,6 +257,7 @@ export function createHudUI() {
       last.reloadPct = -1;
       last.activeSlot = -1;
       last.weaponId = '';
+      last.crouched = false;
     },
 
     hide() {
@@ -261,6 +266,7 @@ export function createHudUI() {
       scoreHudEl.classList.add('hidden');
       killFeedEl.classList.add('hidden');
       minimapWrapEl.classList.add('hidden');
+      crouchIndicatorEl.classList.add('hidden');
       slotBarEl.classList.add('hidden');
       switchPopupEl.classList.add('hidden');
       ammoHudEl.classList.add('hidden');
@@ -353,7 +359,13 @@ export function createHudUI() {
     },
 
     update(dt, { weaponSystem, player, enemyManager, waveManager, scoreSystem, particleSystem, audioManager, navGrid, arena, camera, fps, debugVisible }) {
-      // 1. Health bar
+      // 1. Health bar & crouch indicator (DOM write only on change)
+      const isCrouched = player.isCrouched ? player.isCrouched() : false;
+      if (isCrouched !== last.crouched) {
+        last.crouched = isCrouched;
+        crouchIndicatorEl.classList.toggle('hidden', !isCrouched);
+      }
+
       const hp = Math.round(player.getHealth());
       if (hp !== last.hp) {
         last.hp = hp;
@@ -575,6 +587,12 @@ export function createHudUI() {
         const ffMs = enemyManager ? enemyManager.getFlowFieldComputeMs().toFixed(2) : '0.00';
         const jumping = enemyManager ? enemyManager.getJumpingCount() : 0;
         debugNavEl.textContent = `NAV: ${navCount} nodes | FF: ${ffMs} ms | JUMPING: ${jumping}`;
+        const cAmt = player.getCrouchAmount ? player.getCrouchAmount().toFixed(2) : '0.00';
+        const eyeH = player.getEyeHeight ? player.getEyeHeight().toFixed(2) : '1.70';
+        const colH = player.getColliderHeight ? player.getColliderHeight().toFixed(2) : '1.85';
+        const blocked = player.isBlockedFromStanding && player.isBlockedFromStanding() ? 'YES' : 'NO';
+        debugCrouchEl.textContent =
+          `CROUCH: ${isCrouched ? 'YES' : 'NO'} (${cAmt}) | EYE: ${eyeH} | H: ${colH} | BLOCKED: ${blocked}`;
       }
     },
   };

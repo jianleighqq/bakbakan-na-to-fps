@@ -297,7 +297,9 @@ export function createEnemy({ id, type, model, spawnPos }) {
         }
       }
 
-      // Shooter LOS re-evaluation every ~0.5s
+      // Shooter LOS re-evaluation every ~0.5s (targets player's current eye/chest height)
+      const playerTargetY =
+        playerPos.y + (player.getEyeHeight ? player.getEyeHeight() * 0.8 : 1.25);
       if (type.behavior === 'ranged') {
         losTimer -= dt;
         if (losTimer <= 0) {
@@ -305,7 +307,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
           _rayOrigin.set(position.x, position.y + 1.4, position.z);
           _rayDir.set(
             playerPos.x - position.x,
-            playerPos.y + 1.25 - (position.y + 1.4),
+            playerTargetY - (position.y + 1.4),
             playerPos.z - position.z
           );
           const losDist = _rayDir.length();
@@ -351,7 +353,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
             _rayDir
               .set(
                 playerPos.x - position.x,
-                playerPos.y + 1.25 - (position.y + 1.4),
+                playerTargetY - (position.y + 1.4),
                 playerPos.z - position.z
               )
               .normalize();

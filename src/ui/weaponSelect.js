@@ -84,6 +84,7 @@ export function createWeaponSelectUI({
           Choose your primary weapon (Slot 1). <strong>Pistol (Slot 2)</strong> and <strong>Knife (Slot 3)</strong> are always in your loadout.
         </p>
         <p class="menu-controls-note">
+          <code>C / Ctrl</code> Crouch (better accuracy, slower) &nbsp;|&nbsp;
           <code>Q / E</code> Prev / Next Weapon &nbsp;|&nbsp;
           <code>1 / 2 / 3</code> Primary / Pistol / Knife &nbsp;|&nbsp;
           <code>RMB</code> ADS (Guns) or Heavy Stab (Knife)

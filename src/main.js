@@ -94,6 +94,7 @@ gameState.onStateChange((from, to) => {
   if (to === GAME_STATES.PAUSED) {
     stateBeforePause = from === GAME_STATES.COUNTDOWN ? GAME_STATES.COUNTDOWN : GAME_STATES.PLAYING;
     if (currentWeaponSystem) currentWeaponSystem.cancelReload();
+    if (player) player.clearCrouch();
     if (input) input.resetState();
     audioManager.setPaused(true);
     pauseOverlay.classList.remove('hidden');
@@ -107,6 +108,7 @@ gameState.onStateChange((from, to) => {
 
   if (to === GAME_STATES.GAME_OVER) {
     if (currentWeaponSystem) currentWeaponSystem.cancelReload();
+    if (player) player.clearCrouch();
     if (input) {
       input.exitPointerLock();
       input.resetState();
@@ -155,9 +157,14 @@ function ensureCoreInitialized() {
     damageFeedbackUI.triggerHit(player.getPosition(), player.getYaw(), sourcePosition);
   });
 
-  player.onFootstep((isSprinting) => {
+  player.onFootstep((isSprinting, isCrouched) => {
     if (!isActiveGameplayState(gameState.getState())) return;
-    soundSystem.playFootstep(isSprinting);
+    soundSystem.playFootstep(isSprinting, isCrouched);
+  });
+
+  player.onCrouchChange((isCrouched) => {
+    if (!isActiveGameplayState(gameState.getState())) return;
+    soundSystem.playCrouchRustle(isCrouched);
   });
 
   player.onJump(() => {
@@ -190,6 +197,9 @@ function ensureCoreInitialized() {
       if (gameState.is(GAME_STATES.MENU)) return;
       debugVisible = !debugVisible;
       hudUI.setDebugVisible(debugVisible);
+    },
+    shouldIgnoreCKey() {
+      return debugVisible && tunerActive;
     },
   });
 }
@@ -401,6 +411,7 @@ function animate() {
       isGrounded: player.isGrounded(),
       isSprinting: player.isSprinting(),
       isSprintFiring: currentWeaponSystem.isSprintFiring(),
+      crouchAmount: player.getCrouchAmount(),
       isAds: currentWeaponSystem.isAds(),
       isScoped: currentWeaponSystem.isScoped(),
       isReloading: currentWeaponSystem.isReloading(),
@@ -641,6 +652,7 @@ function returnToMenu() {
     input.exitPointerLock();
     input.resetState();
   }
+  if (player) player.clearCrouch();
 
   disposeSessionObjects();
   damageFeedbackUI.reset();

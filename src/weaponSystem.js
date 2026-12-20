@@ -5,6 +5,10 @@ import { settingsStore } from './settings/settingsStore.js';
 export const RESERVE_AMMO = Infinity;
 export const REFILL_ALL_GUNS_ON_PICKUP = true;
 export const SPRINT_SPREAD_MULTIPLIER = 1.4; // Set to 1.0 for no sprint accuracy penalty
+export const CROUCH_SPREAD_MULTIPLIER = 0.6;
+export const CROUCH_RECOIL_MULTIPLIER = 0.8;
+const MIN_SPREAD = 0.0005;
+const MAX_SPREAD = 0.25;
 const SPRINT_FIRE_HOLD_TIME = 0.3; // Seconds after last shot before returning to full sprint pose
 
 const DEFAULT_ADS_FOV = 55;
@@ -395,8 +399,13 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
     sprintFirePoseTimer = SPRINT_FIRE_HOLD_TIME;
 
     const tuning = RECOIL_TUNING[weapon.id] || RECOIL_TUNING.pistol;
-    const yawKick = (Math.random() - 0.5) * 2 * tuning.yaw;
-    player.addRecoil(tuning.pitch, yawKick);
+    const crouchRecoilMult = THREE.MathUtils.lerp(
+      1.0,
+      CROUCH_RECOIL_MULTIPLIER,
+      player.getCrouchAmount ? player.getCrouchAmount() : 0
+    );
+    const yawKick = (Math.random() - 0.5) * 2 * tuning.yaw * crouchRecoilMult;
+    player.addRecoil(tuning.pitch * crouchRecoilMult, yawKick);
     player.addShake(tuning.shake);
     fovPunch = Math.min(5, fovPunch + tuning.fovPunch);
     recoilBloom = Math.min(0.08, recoilBloom + tuning.bloom);
@@ -775,8 +784,16 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
       if (!player.isGrounded()) targetSpread += 0.04;
       targetSpread += recoilBloom;
 
-      activeSpreadMultiplier = isSprinting && !adsActive ? SPRINT_SPREAD_MULTIPLIER : 1.0;
-      targetSpread *= activeSpreadMultiplier;
+      const crouchAmt = player.getCrouchAmount ? player.getCrouchAmount() : 0;
+      const crouchSpreadMult = THREE.MathUtils.lerp(1.0, CROUCH_SPREAD_MULTIPLIER, crouchAmt);
+      const sprintMult = isSprinting && !adsActive ? SPRINT_SPREAD_MULTIPLIER : 1.0;
+
+      activeSpreadMultiplier = sprintMult * crouchSpreadMult;
+      targetSpread = THREE.MathUtils.clamp(
+        targetSpread * activeSpreadMultiplier,
+        MIN_SPREAD,
+        MAX_SPREAD
+      );
 
       currentSpread += (targetSpread - currentSpread) * Math.min(1, dt * 14);
 

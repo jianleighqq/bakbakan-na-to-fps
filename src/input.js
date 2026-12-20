@@ -6,7 +6,10 @@ import { settingsStore } from './settings/settingsStore.js';
  * Tracks keyboard state (WASD, Arrow keys, Space, Shift, R, Q, E, 1-3)
  * and mouse movement/buttons/wheel while pointer is locked.
  */
-export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggleDebug } = {}) {
+export function createInputManager(
+  canvas,
+  { onLockAcquired, onLockLost, onToggleDebug, shouldIgnoreCKey } = {}
+) {
   const keys = new Set();
   let mouseDX = 0;
   let mouseDY = 0;
@@ -22,6 +25,7 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
   let prevSlotPressed = false;
   let nextSlotPressed = false;
   let directSlotPressed = 0;
+  let crouchTogglePressed = false;
 
   function clearAllInputs() {
     keys.clear();
@@ -38,6 +42,7 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
     prevSlotPressed = false;
     nextSlotPressed = false;
     directSlotPressed = 0;
+    crouchTogglePressed = false;
   }
 
   function onKeyDown(event) {
@@ -49,6 +54,26 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       return;
     }
 
+    // Prevent browser Ctrl+S / Ctrl+D / Ctrl+F / Ctrl+P shortcuts while pointer-locked
+    // (Note: Ctrl+W cannot be blocked by web pages due to browser security rules)
+    if (
+      document.pointerLockElement === canvas &&
+      (event.ctrlKey || event.code === 'ControlLeft' || event.code === 'ControlRight')
+    ) {
+      if (
+        event.code === 'ControlLeft' ||
+        event.code === 'ControlRight' ||
+        event.code === 'KeyS' ||
+        event.code === 'KeyD' ||
+        event.code === 'KeyF' ||
+        event.code === 'KeyP'
+      ) {
+        event.preventDefault();
+      }
+    }
+
+    const ignoreC = shouldIgnoreCKey && shouldIgnoreCKey();
+
     if (!event.repeat) {
       if (event.code === 'KeyR') reloadPressed = true;
       else if (event.code === 'KeyT') spawnOnePressed = true;
@@ -59,6 +84,17 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       else if (event.code === 'Digit1') directSlotPressed = 1;
       else if (event.code === 'Digit2') directSlotPressed = 2;
       else if (event.code === 'Digit3') directSlotPressed = 3;
+      else if (
+        event.code === 'ControlLeft' ||
+        event.code === 'ControlRight' ||
+        (event.code === 'KeyC' && !ignoreC)
+      ) {
+        crouchTogglePressed = true;
+      }
+    }
+
+    if (event.code === 'KeyC' && ignoreC) {
+      return;
     }
 
     keys.add(event.code);
@@ -250,6 +286,21 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       const slot = directSlotPressed;
       directSlotPressed = 0;
       return slot;
+    },
+
+    isCrouchHeld() {
+      const ignoreC = shouldIgnoreCKey && shouldIgnoreCKey();
+      return (
+        keys.has('ControlLeft') ||
+        keys.has('ControlRight') ||
+        (!ignoreC && keys.has('KeyC'))
+      );
+    },
+
+    consumeCrouchTogglePressed() {
+      const pressed = crouchTogglePressed;
+      crouchTogglePressed = false;
+      return pressed;
     },
 
     dispose() {

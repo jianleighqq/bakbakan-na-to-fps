@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   adsSensitivity: 0.55,
   fov: 75,
   invertY: false,
+  toggleCrouch: false,
   scrollSwitchWeapons: true,
   showFps: false,
   screenShake: 'normal', // 'off' | 'low' | 'normal' | 'high'
@@ -64,6 +65,10 @@ function sanitizeSettings(raw) {
     adsSensitivity: clampNum(raw.adsSensitivity, 0.15, 1.0, DEFAULT_SETTINGS.adsSensitivity),
     fov: clampNum(raw.fov, 60, 110, DEFAULT_SETTINGS.fov),
     invertY: typeof raw.invertY === 'boolean' ? raw.invertY : DEFAULT_SETTINGS.invertY,
+    toggleCrouch:
+      typeof raw.toggleCrouch === 'boolean'
+        ? raw.toggleCrouch
+        : DEFAULT_SETTINGS.toggleCrouch,
     scrollSwitchWeapons:
       typeof raw.scrollSwitchWeapons === 'boolean'
         ? raw.scrollSwitchWeapons

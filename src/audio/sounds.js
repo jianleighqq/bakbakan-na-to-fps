@@ -223,14 +223,28 @@ export function createSoundSystem(audio) {
   // =========================================================================
   // Player, UI & Wave Sounds
   // =========================================================================
-  function playFootstep(isSprinting) {
+  function playFootstep(isSprinting, isCrouched = false) {
     const j = pitchJitter(0.1);
+    const freq = (isSprinting ? 480 : isCrouched ? 220 : 340) * j;
+    const gain = isSprinting ? 0.14 : isCrouched ? 0.036 : 0.09;
     playNoise({
       filterType: 'lowpass',
-      freqStart: (isSprinting ? 480 : 340) * j,
-      freqEnd: 90,
+      freqStart: freq,
+      freqEnd: 75,
       duration: 0.055,
-      gain: isSprinting ? 0.14 : 0.09,
+      gain,
+      priority: 0,
+    });
+  }
+
+  function playCrouchRustle(isCrouching) {
+    playNoise({
+      filterType: 'bandpass',
+      freqStart: isCrouching ? 520 : 420,
+      freqEnd: isCrouching ? 260 : 620,
+      q: 1.4,
+      duration: 0.09,
+      gain: 0.045,
       priority: 0,
     });
   }
@@ -437,6 +451,7 @@ export function createSoundSystem(audio) {
     playEnemyAttack,
     playProjectileImpact,
     playFootstep,
+    playCrouchRustle,
     playJump,
     playLand,
     playPlayerDamage,

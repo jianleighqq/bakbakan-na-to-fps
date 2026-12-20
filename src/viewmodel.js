@@ -3,6 +3,8 @@ import { cloneCachedModel } from './assets/modelLoader.js';
 
 // Fraction of sprint lowering/tilt kept while actively firing during a sprint
 const SPRINT_FIRE_POSE_BLEND = 0.35;
+const CROUCH_POSE_OFFSET_Y = -0.025;
+const CROUCH_POSE_OFFSET_Z = 0.02;
 
 /**
  * First-Person Multi-Weapon Viewmodel Manager
@@ -260,6 +262,7 @@ export function createViewmodel(loadout, aspect) {
         isGrounded = true,
         isSprinting = false,
         isSprintFiring = false,
+        crouchAmount = 0,
         isAds = false,
         isScoped = false,
         isReloading = false,
@@ -300,7 +303,9 @@ export function createViewmodel(loadout, aspect) {
       bobTime += dt * bobFreq;
 
       const recoilSuppress = Math.max(0.35, 1 - recoilOffsetZ * 6);
-      const bobAmp = (isSprinting ? 0.024 : isMoving ? 0.012 : 0.0025) * recoilSuppress;
+      const crouchBobScale = 1 - crouchAmount * 0.45;
+      const bobAmp =
+        (isSprinting ? 0.024 : isMoving ? 0.012 : 0.0025) * recoilSuppress * crouchBobScale;
       const swayScale = 1 - adsBlend * 0.8;
       const bobX = Math.cos(bobTime * 0.5) * bobAmp * swayScale;
       const bobY = Math.abs(Math.sin(bobTime)) * bobAmp * 0.9 * swayScale;
@@ -358,8 +363,15 @@ export function createViewmodel(loadout, aspect) {
 
       weaponGroup.position.lerpVectors(entry.hipPos, entry.adsPos, adsBlend);
       weaponGroup.position.x += bobX - sprintBlend * 0.05 + swingOffsetX;
-      weaponGroup.position.y += bobY + switchDrop - sprintBlend * 0.07 + reloadDipY + swingOffsetY;
-      weaponGroup.position.z += recoilOffsetZ + swingOffsetZ;
+      weaponGroup.position.y +=
+        bobY +
+        switchDrop -
+        sprintBlend * 0.07 +
+        reloadDipY +
+        swingOffsetY +
+        CROUCH_POSE_OFFSET_Y * crouchAmount * (1 - adsBlend);
+      weaponGroup.position.z +=
+        recoilOffsetZ + swingOffsetZ + CROUCH_POSE_OFFSET_Z * crouchAmount * (1 - adsBlend);
 
       weaponGroup.rotation.x =
         recoilRotX - sprintBlend * 0.25 + reloadRotX + switchTilt + swingRotX;
