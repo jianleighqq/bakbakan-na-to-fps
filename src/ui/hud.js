@@ -65,6 +65,7 @@ export function createHudUI() {
   const debugWeaponEl = document.getElementById('debug-weapon');
   const debugEnemiesEl = document.getElementById('debug-enemies');
   const debugPerfEl = document.getElementById('debug-perf');
+  const debugNavEl = document.getElementById('debug-nav');
 
   let hitMarkerTimer = 0;
   let bannerTimer = 0;
@@ -302,7 +303,7 @@ export function createHudUI() {
       slot.el.classList.remove('hidden');
     },
 
-    update(dt, { weaponSystem, player, enemyManager, waveManager, scoreSystem, particleSystem, audioManager, arena, camera, fps, debugVisible }) {
+    update(dt, { weaponSystem, player, enemyManager, waveManager, scoreSystem, particleSystem, audioManager, navGrid, arena, camera, fps, debugVisible }) {
       // 1. Health bar
       const hp = Math.round(player.getHealth());
       if (hp !== last.hp) {
@@ -472,6 +473,10 @@ export function createHudUI() {
         const pCount = particleSystem ? particleSystem.getActiveCount() : 0;
         const vCount = audioManager ? audioManager.getActiveVoiceCount() : 0;
         debugPerfEl.textContent = `PARTICLES: ${pCount} | VOICES: ${vCount}`;
+        const navCount = navGrid ? navGrid.nodeCount : 0;
+        const ffMs = enemyManager ? enemyManager.getFlowFieldComputeMs().toFixed(2) : '0.00';
+        const jumping = enemyManager ? enemyManager.getJumpingCount() : 0;
+        debugNavEl.textContent = `NAV: ${navCount} nodes | FF: ${ffMs} ms | JUMPING: ${jumping}`;
       }
     },
   };

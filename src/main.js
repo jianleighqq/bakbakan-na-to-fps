@@ -11,6 +11,7 @@ import { createPlayerController } from './player.js';
 import { createViewmodel } from './viewmodel.js';
 import { createWeaponSystem } from './weaponSystem.js';
 import { createEnemyManager } from './enemies/enemyManager.js';
+import { createNavGrid } from './navigation/navGrid.js';
 import { GAME_STATES, createGameState } from './game/gameState.js';
 import { createScoreSystem } from './game/score.js';
 import { createWaveManager } from './game/waveManager.js';
@@ -51,6 +52,9 @@ let postProcessing = null;
 
 // Per-session objects (disposed on returnToMenu / restart)
 let currentArena = null;
+let currentNavGrid = null;
+let navDebugVisuals = null;
+let navDebugArrows = null;
 let currentEnemyManager = null;
 let currentViewmodel = null;
 let currentWeaponSystem = null;
@@ -215,6 +219,20 @@ function disposeSessionObjects() {
     currentParticles.dispose();
     currentParticles = null;
   }
+  if (navDebugVisuals) {
+    navDebugVisuals.dispose();
+    navDebugVisuals = null;
+  }
+  if (navDebugArrows) {
+    scene.remove(navDebugArrows.line);
+    scene.remove(navDebugArrows.playerMarker);
+    navDebugArrows.line.geometry.dispose();
+    navDebugArrows.line.material.dispose();
+    navDebugArrows.playerMarker.geometry.dispose();
+    navDebugArrows.playerMarker.material.dispose();
+    navDebugArrows = null;
+  }
+  currentNavGrid = null;
   if (currentArena) {
     currentArena.dispose();
     currentArena = null;
@@ -283,13 +301,76 @@ function animate() {
     currentPickupManager &&
     currentParticles
   ) {
-    // Debug spawn keys (T = 1, Y = 5) only active when F3 debug overlay is on
+    // Debug spawn keys (T = 1, Y = 5) & Nav debug (N) only active when F3 debug overlay is on
     if (debugVisible) {
       if (input.consumeSpawnOnePressed()) currentEnemyManager.spawnRandom();
       if (input.consumeSpawnGroupPressed()) currentEnemyManager.spawnGroup(5);
+      if (input.consumeToggleNavDebugPressed() && currentNavGrid) {
+        if (navDebugVisuals) {
+          navDebugVisuals.dispose();
+          navDebugVisuals = null;
+          if (navDebugArrows) {
+            scene.remove(navDebugArrows.line);
+            scene.remove(navDebugArrows.playerMarker);
+            navDebugArrows.line.geometry.dispose();
+            navDebugArrows.line.material.dispose();
+            navDebugArrows.playerMarker.geometry.dispose();
+            navDebugArrows.playerMarker.material.dispose();
+            navDebugArrows = null;
+          }
+        } else {
+          navDebugVisuals = currentNavGrid.createDebugVisuals(scene);
+          const arrowGeo = new THREE.BufferGeometry();
+          arrowGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12 * 3), 3));
+          const arrowMat = new THREE.LineBasicMaterial({ color: '#4ade80' });
+          const arrowLine = new THREE.LineSegments(arrowGeo, arrowMat);
+          arrowLine.frustumCulled = false;
+          scene.add(arrowLine);
+
+          const pGeo = new THREE.BoxGeometry(0.45, 0.25, 0.45);
+          const pMat = new THREE.MeshBasicMaterial({ color: '#22d3ee' });
+          const playerMarker = new THREE.Mesh(pGeo, pMat);
+          scene.add(playerMarker);
+
+          navDebugArrows = { line: arrowLine, playerMarker };
+        }
+      }
     } else {
       input.consumeSpawnOnePressed();
       input.consumeSpawnGroupPressed();
+      input.consumeToggleNavDebugPressed();
+    }
+
+    if (navDebugArrows && currentNavGrid) {
+      const pNode = currentNavGrid.getNearestNode(player.getPosition());
+      if (pNode !== -1) {
+        navDebugArrows.playerMarker.visible = true;
+        navDebugArrows.playerMarker.position.set(
+          currentNavGrid.nodeX[pNode],
+          currentNavGrid.nodeY[pNode] + 0.18,
+          currentNavGrid.nodeZ[pNode]
+        );
+      } else {
+        navDebugArrows.playerMarker.visible = false;
+      }
+
+      const attr = navDebugArrows.line.geometry.getAttribute('position');
+      const enemies = currentEnemyManager.getEnemies();
+      let seg = 0;
+      for (let i = 0; i < enemies.length && seg < 6; i++) {
+        const e = enemies[i];
+        if (!e.isAlive()) continue;
+        const ep = e.getPosition();
+        const nt = e.getNextTargetPos();
+        attr.setXYZ(seg * 2, ep.x, ep.y + 0.4, ep.z);
+        attr.setXYZ(seg * 2 + 1, nt.x, nt.y + 0.4, nt.z);
+        seg += 1;
+      }
+      for (let k = seg; k < 6; k++) {
+        attr.setXYZ(k * 2, 0, -100, 0);
+        attr.setXYZ(k * 2 + 1, 0, -100, 0);
+      }
+      attr.needsUpdate = true;
     }
 
     scoreSystem.update(dt);
@@ -303,7 +384,7 @@ function animate() {
     soundSystem.updateHeartbeat(rawDt, player.getHealth() / player.getMaxHealth());
 
     currentWeaponSystem.update(dt, input);
-    currentEnemyManager.update(dt);
+    currentEnemyManager.update(dt, { debugMode: debugVisible });
     currentWaveManager.update(dt);
     currentPickupManager.update(dt);
     currentArena.update(totalElapsed);
@@ -328,6 +409,7 @@ function animate() {
       scoreSystem,
       particleSystem: currentParticles,
       audioManager,
+      navGrid: currentNavGrid,
       arena: currentArena,
       camera,
       fps: displayedFps,
@@ -368,6 +450,7 @@ function startGame(weapon) {
   adaptiveTriggeredThisSession = false;
 
   currentArena = createArena(scene);
+  currentNavGrid = createNavGrid(currentArena);
   player.reset(currentArena.spawnPoint);
 
   currentParticles = createParticleSystem(scene);
@@ -375,6 +458,7 @@ function startGame(weapon) {
     scene,
     arena: currentArena,
     player,
+    navGrid: currentNavGrid,
   });
 
   const aspect = window.innerWidth / window.innerHeight;

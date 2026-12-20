@@ -200,6 +200,11 @@ export function createEnemyModel({ enemyId, type, geoCache }) {
           ringMat.opacity = 0.45 + Math.sin(performance.now() * 0.006) * 0.2;
         }
         root.scale.setScalar(type.scale);
+        if (state === 'JUMPING') {
+          root.scale.set(type.scale * 0.92, type.scale * 1.12, type.scale * 0.92);
+        } else if (state === 'LANDING') {
+          root.scale.set(type.scale * 1.1, type.scale * 0.84, type.scale * 1.1);
+        }
         bodyMat.opacity = 1;
         darkMat.opacity = 1;
         bodyPivot.position.y = 0;

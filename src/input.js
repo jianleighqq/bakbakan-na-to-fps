@@ -15,6 +15,7 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
   let reloadPressed = false;
   let spawnOnePressed = false;
   let spawnGroupPressed = false;
+  let toggleNavDebugPressed = false;
 
   function clearAllInputs() {
     keys.clear();
@@ -26,6 +27,7 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
     reloadPressed = false;
     spawnOnePressed = false;
     spawnGroupPressed = false;
+    toggleNavDebugPressed = false;
   }
 
   function onKeyDown(event) {
@@ -43,6 +45,8 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       spawnOnePressed = true;
     } else if (event.code === 'KeyY' && !event.repeat) {
       spawnGroupPressed = true;
+    } else if (event.code === 'KeyN' && !event.repeat) {
+      toggleNavDebugPressed = true;
     }
 
     keys.add(event.code);
@@ -192,6 +196,12 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
     consumeSpawnGroupPressed() {
       const pressed = spawnGroupPressed;
       spawnGroupPressed = false;
+      return pressed;
+    },
+
+    consumeToggleNavDebugPressed() {
+      const pressed = toggleNavDebugPressed;
+      toggleNavDebugPressed = false;
       return pressed;
     },
 

@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { ENEMY_TYPES, getEnemyTypeById } from './enemyTypes.js';
 import { createEnemyGeometryCache, createEnemyModel } from './enemyModel.js';
 import { createEnemy } from './enemy.js';
+import { EDGE_BIT_DROP_DOWN, EDGE_BIT_JUMP_UP, EDGE_BIT_WALK } from '../navigation/navGrid.js';
+import { createFlowField } from '../navigation/flowField.js';
 
 const PROJECTILE_POOL_SIZE = 24;
 const PROJECTILE_RADIUS = 0.18;
@@ -40,8 +42,15 @@ function isSpawnPointClear(x, z, colliders) {
  * Owns active enemies, pooled Shooter projectiles, pooled blood particle
  * bursts, safe edge spawning, and spawn/kill events for Step 5.
  */
-export function createEnemyManager({ scene, arena, player }) {
+export function createEnemyManager({ scene, arena, player, navGrid }) {
   const geoCache = createEnemyGeometryCache();
+  const standardFlowField = navGrid
+    ? createFlowField(navGrid, EDGE_BIT_WALK | EDGE_BIT_JUMP_UP | EDGE_BIT_DROP_DOWN)
+    : null;
+  const bossFlowField = navGrid
+    ? createFlowField(navGrid, EDGE_BIT_WALK | EDGE_BIT_DROP_DOWN)
+    : null;
+
   const enemies = [];
   const enemyById = new Map();
   let cachedHitboxMeshes = [];
@@ -169,7 +178,20 @@ export function createEnemyManager({ scene, arena, player }) {
         distSq >= MIN_SPAWN_DIST_FROM_PLAYER * MIN_SPAWN_DIST_FROM_PLAYER &&
         isSpawnPointClear(x, z, arena.colliders)
       ) {
-        return new THREE.Vector3(x, 0, z);
+        const cand = new THREE.Vector3(x, 0, z);
+        if (navGrid) {
+          const nodeIdx = navGrid.getNodeAt(cand);
+          if (nodeIdx === -1) continue;
+          if (
+            standardFlowField &&
+            standardFlowField.getGoalNode() !== -1 &&
+            standardFlowField.getCost(nodeIdx) === Infinity
+          ) {
+            continue;
+          }
+          cand.set(navGrid.nodeX[nodeIdx], navGrid.nodeY[nodeIdx], navGrid.nodeZ[nodeIdx]);
+        }
+        return cand;
       }
     }
 
@@ -369,13 +391,21 @@ export function createEnemyManager({ scene, arena, player }) {
       };
     },
 
-    update(dt) {
+    update(dt, { debugMode = false } = {}) {
+      const playerPos = player.getPosition();
+      if (standardFlowField) standardFlowField.update(dt, playerPos);
+      if (bossFlowField) bossFlowField.update(dt, playerPos);
+
       for (let i = enemies.length - 1; i >= 0; i--) {
         const enemy = enemies[i];
+        const field = enemy.type.maxJumpHeight > 0 ? standardFlowField : bossFlowField;
         enemy.update(dt, {
           player,
           arena,
           enemies,
+          navGrid,
+          flowField: field,
+          debugMode,
           onSpawnProjectile: spawnProjectile,
           onAttack: (pos, typeId) => emit('enemyAttack', { position: pos.clone(), typeId }),
         });
@@ -387,6 +417,17 @@ export function createEnemyManager({ scene, arena, player }) {
       updateProjectiles(dt);
       updateBloodPool(dt);
     },
+
+    getJumpingCount() {
+      let count = 0;
+      for (let i = 0; i < enemies.length; i++) {
+        if (enemies[i].isJumping()) count++;
+      }
+      return count;
+    },
+
+    getFlowFieldComputeMs: () =>
+      standardFlowField ? standardFlowField.getLastComputeMs() : 0,
 
     killAll() {
       for (let i = enemies.length - 1; i >= 0; i--) {

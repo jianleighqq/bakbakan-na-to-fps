@@ -1,8 +1,8 @@
 /**
  * Data-driven enemy definitions for BakbakanNaToFPS.
  *
- * Each enemy type is a plain object so AI, models, and Step 5 wave spawning
- * can read stats without hardcoding type-specific branches.
+ * Each enemy type is a plain object so AI, models, wave spawning, and
+ * navigation edge filtering can read stats without hardcoded branches.
  */
 export const ENEMY_TYPES = [
   {
@@ -17,6 +17,8 @@ export const ENEMY_TYPES = [
     color: '#ef4444',
     scale: 1.0,
     behavior: 'melee',
+    maxJumpHeight: 1.65,
+    allowedEdgeTypes: ['WALK', 'JUMP_UP', 'DROP_DOWN'],
   },
   {
     id: 'runner',
@@ -30,6 +32,8 @@ export const ENEMY_TYPES = [
     color: '#f97316',
     scale: 0.88,
     behavior: 'melee',
+    maxJumpHeight: 2.1,
+    allowedEdgeTypes: ['WALK', 'JUMP_UP', 'DROP_DOWN'],
   },
   {
     id: 'shooter',
@@ -45,6 +49,8 @@ export const ENEMY_TYPES = [
     color: '#a855f7',
     scale: 1.02,
     behavior: 'ranged',
+    maxJumpHeight: 1.65,
+    allowedEdgeTypes: ['WALK', 'JUMP_UP', 'DROP_DOWN'],
   },
   {
     id: 'boss-grunt',
@@ -59,6 +65,9 @@ export const ENEMY_TYPES = [
     scale: 1.65,
     behavior: 'melee',
     isBoss: true,
+    maxJumpHeight: 0,
+    // Boss cannot jump and must use ramps or drop down
+    allowedEdgeTypes: ['WALK', 'DROP_DOWN'],
   },
 ];
 
