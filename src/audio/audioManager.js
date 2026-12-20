@@ -90,8 +90,11 @@ export function createAudioManager() {
     getNoiseBuffer: () => noiseBuffer,
     getActiveVoiceCount: () => activeVoices,
 
-    canSpawnVoice() {
-      return Boolean(ctx && ctx.state === 'running' && activeVoices < MAX_VOICES);
+    canSpawnVoice(priority = 1) {
+      if (!ctx || ctx.state !== 'running') return false;
+      // Reserve top 4 voice slots for high-priority weapon/combat sounds
+      const cap = priority === 0 ? MAX_VOICES - 4 : MAX_VOICES;
+      return activeVoices < cap;
     },
 
     trackVoice(node, durationSec) {

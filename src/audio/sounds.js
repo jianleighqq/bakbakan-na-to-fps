@@ -62,9 +62,10 @@ export function createSoundSystem(audio) {
     duration = 0.15,
     gain = 0.3,
     delay = 0,
+    priority = 1,
     dest = null,
   }) {
-    if (!audio.canSpawnVoice()) return;
+    if (!audio.canSpawnVoice(priority)) return;
     const ctx = audio.getContext();
     const buf = audio.getNoiseBuffer();
     const target = dest || audio.getSfxBus();
@@ -230,6 +231,7 @@ export function createSoundSystem(audio) {
       freqEnd: 90,
       duration: 0.055,
       gain: isSprinting ? 0.14 : 0.09,
+      priority: 0,
     });
   }
 

@@ -4,6 +4,8 @@ import { settingsStore } from './settings/settingsStore.js';
 // Reserve ammo constant (kept explicit so future steps can switch to finite ammo)
 export const RESERVE_AMMO = Infinity;
 export const REFILL_ALL_GUNS_ON_PICKUP = true;
+export const SPRINT_SPREAD_MULTIPLIER = 1.4; // Set to 1.0 for no sprint accuracy penalty
+const SPRINT_FIRE_HOLD_TIME = 0.3; // Seconds after last shot before returning to full sprint pose
 
 const DEFAULT_ADS_FOV = 55;
 const SNIPER_ADS_FOV = 22;
@@ -95,6 +97,8 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
   let scopedActive = false;
   let fovPunch = 0;
   let fireStateLabel = 'READY';
+  let sprintFirePoseTimer = 0;
+  let activeSpreadMultiplier = 1.0;
 
   // Knife swing state
   let knifeSwinging = false;
@@ -388,6 +392,7 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
     const weapon = slot.weapon;
     slot.ammo -= 1;
     slot.nextReadyTime = elapsedGameTime + 1 / weapon.fireRate;
+    sprintFirePoseTimer = SPRINT_FIRE_HOLD_TIME;
 
     const tuning = RECOIL_TUNING[weapon.id] || RECOIL_TUNING.pistol;
     const yawKick = (Math.random() - 0.5) * 2 * tuning.yaw;
@@ -500,6 +505,7 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
     const duration = heavy ? 0.48 : 0.34;
 
     slot.nextReadyTime = elapsedGameTime + 1 / rate;
+    sprintFirePoseTimer = SPRINT_FIRE_HOLD_TIME;
     knifeSwinging = true;
     knifeSwingElapsed = 0;
     knifeSwingDuration = duration;
@@ -660,6 +666,7 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
       globalSwitchCooldown = Math.max(0, globalSwitchCooldown - dt);
       recoilBloom = Math.max(0, recoilBloom - dt * 0.08);
       fovPunch = Math.max(0, fovPunch - dt * 22);
+      sprintFirePoseTimer = Math.max(0, sprintFirePoseTimer - dt);
 
       // 1. Handle weapon switch requests (Q, E, 1, 2, 3, scroll)
       if (input.consumePrevSlotPressed()) {
@@ -734,13 +741,12 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
         input.consumeReloadPressed();
       }
 
-      // 4. ADS & Sniper scope (guns only, blocked during switch/reload/sprint)
+      // 4. ADS & Sniper scope (guns only; ADS overrides sprint so ADS wins)
       adsActive =
         weapon.type === 'gun' &&
         input.isAdsHeld() &&
         !isSwitching &&
-        !slot.reloading &&
-        !isSprinting;
+        !slot.reloading;
       scopedActive = adsActive && weapon.id === 'sniper-rifle';
 
       const baseFov = settingsStore.get().fov + (isSprinting ? 5 : 0);
@@ -766,9 +772,11 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
         targetSpread *= weapon.id === 'sniper-rifle' ? 0.05 : 0.3;
       }
       targetSpread += moveFactor * 0.025;
-      if (isSprinting) targetSpread += 0.035;
       if (!player.isGrounded()) targetSpread += 0.04;
       targetSpread += recoilBloom;
+
+      activeSpreadMultiplier = isSprinting && !adsActive ? SPRINT_SPREAD_MULTIPLIER : 1.0;
+      targetSpread *= activeSpreadMultiplier;
 
       currentSpread += (targetSpread - currentSpread) * Math.min(1, dt * 14);
 
@@ -813,15 +821,13 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
 
         if (slot.reloading) {
           fireStateLabel = 'RELOADING';
-        } else if (isSprinting) {
-          fireStateLabel = 'SPRINTING';
         } else if (!readyByCooldown) {
           fireStateLabel = 'COOLDOWN';
         } else {
           fireStateLabel = 'READY';
         }
 
-        if (wantsFire && !slot.reloading && !isSprinting && readyByCooldown) {
+        if (wantsFire && !slot.reloading && readyByCooldown) {
           if (slot.ammo > 0) {
             fireGun(slot);
           } else {
@@ -857,6 +863,14 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
       return s.reloading ? Math.min(1, s.reloadElapsed / s.weapon.reloadTime) : 0;
     },
     getCurrentSpread: () => (slots[activeIndex].weapon.type === 'gun' ? currentSpread : 0),
+    getSpreadMultiplier: () => activeSpreadMultiplier,
+    canFire: () =>
+      switchPhase === 'IDLE' &&
+      !slots[activeIndex].reloading &&
+      elapsedGameTime >= slots[activeIndex].nextReadyTime &&
+      globalSwitchCooldown <= 0,
+    isSprintFiring: () => sprintFirePoseTimer > 0,
+    getFireState: () => fireStateLabel,
     isAds: () => adsActive,
     isScoped: () => scopedActive,
 

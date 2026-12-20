@@ -559,10 +559,13 @@ export function createHudUI() {
       // 10. F3 Debug overlay
       if (debugVisible) {
         const pos = player.getPosition();
+        const sprintStr = player.isSprinting() ? 'ON' : 'OFF';
+        const multStr = weaponSystem.getSpreadMultiplier().toFixed(2);
+        const canFireStr = weaponSystem.canFire() ? 'YES' : 'NO';
         debugFpsEl.textContent = `FPS: ${fps}`;
         debugPosEl.textContent = `POS: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
         debugWeaponEl.textContent =
-          `SLOT: ${activeSlot} (${equipped.name}) | SWITCH: ${weaponSystem.getSwitchState()} | KNIFE: ${weaponSystem.getKnifeState()}`;
+          `SLOT: ${activeSlot} (${equipped.name}) | SPRINT: ${sprintStr} | SPREADx: ${multStr} | CAN FIRE: ${canFireStr}`;
         const count = enemyManager ? enemyManager.getActiveCount() : 0;
         debugEnemiesEl.textContent = `ENEMIES: ${count} | HP: ${hp}/${player.getMaxHealth()}`;
         const pCount = particleSystem ? particleSystem.getActiveCount() : 0;

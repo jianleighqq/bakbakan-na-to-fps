@@ -400,6 +400,7 @@ function animate() {
       speed: Math.hypot(vel.x, vel.z),
       isGrounded: player.isGrounded(),
       isSprinting: player.isSprinting(),
+      isSprintFiring: currentWeaponSystem.isSprintFiring(),
       isAds: currentWeaponSystem.isAds(),
       isScoped: currentWeaponSystem.isScoped(),
       isReloading: currentWeaponSystem.isReloading(),

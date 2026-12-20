@@ -17,6 +17,8 @@ const JUMP_VELOCITY = 9.0; // Apex = 9.0^2 / (2 * 20) = 2.025 units (>= 1.5x 1.3
 const GRAVITY = 20;
 
 const RECOIL_RECOVERY_RATE = 10;
+const MAX_RECOIL_PITCH = 0.22;
+const MAX_RECOIL_YAW = 0.08;
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
 
 export const MAX_HEALTH = 100;
@@ -94,8 +96,8 @@ export function createPlayerController(camera) {
     },
 
     addRecoil(pitchKick, yawKick) {
-      recoilPitch += pitchKick;
-      recoilYaw += yawKick;
+      recoilPitch = Math.min(MAX_RECOIL_PITCH, recoilPitch + pitchKick);
+      recoilYaw = THREE.MathUtils.clamp(recoilYaw + yawKick, -MAX_RECOIL_YAW, MAX_RECOIL_YAW);
     },
 
     addShake(amount) {

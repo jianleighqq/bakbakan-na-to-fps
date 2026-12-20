@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { cloneCachedModel } from './assets/modelLoader.js';
 
+// Fraction of sprint lowering/tilt kept while actively firing during a sprint
+const SPRINT_FIRE_POSE_BLEND = 0.35;
+
 /**
  * First-Person Multi-Weapon Viewmodel Manager
  *
@@ -256,6 +259,7 @@ export function createViewmodel(loadout, aspect) {
         speed = 0,
         isGrounded = true,
         isSprinting = false,
+        isSprintFiring = false,
         isAds = false,
         isScoped = false,
         isReloading = false,
@@ -284,13 +288,19 @@ export function createViewmodel(loadout, aspect) {
       }
 
       adsBlend += ((isAds ? 1 : 0) - adsBlend) * Math.min(1, dt * 14);
-      sprintBlend += ((isSprinting ? 1 : 0) - sprintBlend) * Math.min(1, dt * 10);
+      const targetSprintPose = isSprinting
+        ? isSprintFiring
+          ? SPRINT_FIRE_POSE_BLEND
+          : 1
+        : 0;
+      sprintBlend += (targetSprintPose - sprintBlend) * Math.min(1, dt * 12);
 
       const isMoving = speed > 0.4 && isGrounded;
       const bobFreq = isSprinting ? 13 : isMoving ? 9 : 1.8;
       bobTime += dt * bobFreq;
 
-      const bobAmp = isSprinting ? 0.024 : isMoving ? 0.012 : 0.0025;
+      const recoilSuppress = Math.max(0.35, 1 - recoilOffsetZ * 6);
+      const bobAmp = (isSprinting ? 0.024 : isMoving ? 0.012 : 0.0025) * recoilSuppress;
       const swayScale = 1 - adsBlend * 0.8;
       const bobX = Math.cos(bobTime * 0.5) * bobAmp * swayScale;
       const bobY = Math.abs(Math.sin(bobTime)) * bobAmp * 0.9 * swayScale;
