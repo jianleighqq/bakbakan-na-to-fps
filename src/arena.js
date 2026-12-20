@@ -267,11 +267,11 @@ export function createArena(scene) {
 
   // 4. Crates (jumpable & standable)
   addBox(-6, 0, -6, 2.2, 1.2, 2.2, crateMat);
-  addBox(-8.4, 0, -6, 2.0, 2.0, 2.0, crateMat);
-  addBox(-16, 0, 4, 2.6, 1.4, 2.6, crateMat);
-  addBox(-16, 1.4, 4, 1.5, 1.1, 1.5, crateMat); // Stacked crate
+  addBox(-8.4, 0, -6, 2.0, 2.0, 2.0, crateMat); // 2-step climb via the 1.2u crate next to it
+  addBox(-16, 0, 4, 2.6, 1.3, 2.6, crateMat);
+  addBox(-16, 1.3, 4, 1.5, 1.1, 1.5, crateMat); // Stacked crate
   addBox(4, 0, 12, 2.2, 1.2, 2.2, crateMat);
-  addBox(6, 0, -13, 2.4, 1.5, 2.4, crateMat);
+  addBox(6, 0, -13, 2.4, 1.35, 2.4, crateMat);
 
   // 5. Low Cover Walls
   addBox(0, 0, -9, 6.5, 1.25, 0.8, coverMat);

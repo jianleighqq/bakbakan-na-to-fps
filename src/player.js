@@ -13,7 +13,7 @@ const ADS_SPEED_MULTIPLIER = 0.6;
 const GROUND_ACCEL = 52;
 const AIR_ACCEL = 16;
 const GROUND_FRICTION = 10;
-const JUMP_VELOCITY = 7.2;
+const JUMP_VELOCITY = 9.0; // Apex = 9.0^2 / (2 * 20) = 2.025 units (>= 1.5x 1.35u crates)
 const GRAVITY = 20;
 
 const RECOIL_RECOVERY_RATE = 10;
