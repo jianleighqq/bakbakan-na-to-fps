@@ -4,6 +4,7 @@ import { createWeaponSelectUI } from './ui/weaponSelect.js';
 import { createHudUI } from './ui/hud.js';
 import { createDamageFeedbackUI } from './ui/damageFeedback.js';
 import { createGameOverUI } from './ui/gameOver.js';
+import { createSettingsUI } from './ui/settings.js';
 import { createInputManager } from './input.js';
 import { createArena } from './arena.js';
 import { createPlayerController } from './player.js';
@@ -14,6 +15,11 @@ import { GAME_STATES, createGameState } from './game/gameState.js';
 import { createScoreSystem } from './game/score.js';
 import { createWaveManager } from './game/waveManager.js';
 import { createPickupManager } from './game/pickups.js';
+import { settingsStore } from './settings/settingsStore.js';
+import { createAudioManager } from './audio/audioManager.js';
+import { createSoundSystem } from './audio/sounds.js';
+import { createParticleSystem } from './fx/particles.js';
+import { createPostProcessing } from './fx/postProcessing.js';
 
 const gameState = createGameState(WEAPONS[0]);
 let debugVisible = false;
@@ -24,8 +30,12 @@ const canvas = document.getElementById('game-canvas');
 const menuOverlay = document.getElementById('weapon-select-overlay');
 const pauseOverlay = document.getElementById('pause-overlay');
 const pauseMenuBtn = document.getElementById('pause-menu-btn');
+const pauseSettingsBtn = document.getElementById('pause-settings-btn');
 const gameOverOverlay = document.getElementById('game-over-overlay');
+const settingsOverlay = document.getElementById('settings-overlay');
 
+const audioManager = createAudioManager();
+const soundSystem = createSoundSystem(audioManager);
 const hudUI = createHudUI();
 const damageFeedbackUI = createDamageFeedbackUI();
 const scoreSystem = createScoreSystem();
@@ -37,6 +47,7 @@ let camera = null;
 let clock = null;
 let player = null;
 let input = null;
+let postProcessing = null;
 
 // Per-session objects (disposed on returnToMenu / restart)
 let currentArena = null;
@@ -45,17 +56,30 @@ let currentViewmodel = null;
 let currentWeaponSystem = null;
 let currentWaveManager = null;
 let currentPickupManager = null;
+let currentParticles = null;
 let sessionUnsubs = [];
 let animationFrameId = null;
 
-// FPS smoothing state for debug overlay
+// Timing, FPS & Adaptive Safety Net state
 let fpsAccumTime = 0;
 let fpsFrameCount = 0;
-let displayedFps = 0;
+let displayedFps = 60;
+let lowFpsDuration = 0;
+let adaptiveTriggeredThisSession = false;
+let bossSlowMoTimer = 0;
+let totalElapsed = 0;
 
 function isActiveGameplayState(state) {
   return state === GAME_STATES.PLAYING || state === GAME_STATES.COUNTDOWN;
 }
+
+function applyRendererSettings(s) {
+  if (!renderer) return;
+  renderer.shadowMap.enabled = s.shadows;
+  renderer.shadowMap.needsUpdate = true;
+}
+
+settingsStore.onChange(applyRendererSettings);
 
 // React centrally to state transitions
 gameState.onStateChange((from, to) => {
@@ -63,10 +87,13 @@ gameState.onStateChange((from, to) => {
     stateBeforePause = from === GAME_STATES.COUNTDOWN ? GAME_STATES.COUNTDOWN : GAME_STATES.PLAYING;
     if (currentWeaponSystem) currentWeaponSystem.cancelReload();
     if (input) input.resetState();
+    audioManager.setPaused(true);
     pauseOverlay.classList.remove('hidden');
   } else if (from === GAME_STATES.PAUSED && isActiveGameplayState(to)) {
     pauseOverlay.classList.add('hidden');
+    settingsUI.close();
     if (input) input.resetState();
+    audioManager.setPaused(false);
     if (clock) clock.getDelta();
   }
 
@@ -76,7 +103,10 @@ gameState.onStateChange((from, to) => {
       input.exitPointerLock();
       input.resetState();
     }
+    soundSystem.stopMusic();
+    soundSystem.playGameOver();
     pauseOverlay.classList.add('hidden');
+    settingsUI.close();
     hudUI.hide();
     scoreSystem.commitBestRecords();
     gameOverUI.show(scoreSystem.getStats(), gameState.getSelectedWeapon());
@@ -93,17 +123,19 @@ function ensureCoreInitialized() {
   });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = settingsStore.get().shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
 
   camera = new THREE.PerspectiveCamera(
-    75,
+    settingsStore.get().fov,
     window.innerWidth / window.innerHeight,
     0.1,
     1000
   );
+
+  postProcessing = createPostProcessing(renderer, scene, camera);
 
   clock = new THREE.Clock();
   player = createPlayerController(camera);
@@ -111,7 +143,23 @@ function ensureCoreInitialized() {
   player.onDamage(({ amount, sourcePosition }) => {
     if (!isActiveGameplayState(gameState.getState())) return;
     scoreSystem.recordDamageTaken(amount);
+    soundSystem.playPlayerDamage();
     damageFeedbackUI.triggerHit(player.getPosition(), player.getYaw(), sourcePosition);
+  });
+
+  player.onFootstep((isSprinting) => {
+    if (!isActiveGameplayState(gameState.getState())) return;
+    soundSystem.playFootstep(isSprinting);
+  });
+
+  player.onJump(() => {
+    if (!isActiveGameplayState(gameState.getState())) return;
+    soundSystem.playJump();
+  });
+
+  player.onLand(() => {
+    if (!isActiveGameplayState(gameState.getState())) return;
+    soundSystem.playLand();
   });
 
   player.onPlayerDeath(() => {
@@ -163,6 +211,10 @@ function disposeSessionObjects() {
     currentEnemyManager.dispose();
     currentEnemyManager = null;
   }
+  if (currentParticles) {
+    currentParticles.dispose();
+    currentParticles = null;
+  }
   if (currentArena) {
     currentArena.dispose();
     currentArena = null;
@@ -183,17 +235,43 @@ function animate() {
   animationFrameId = requestAnimationFrame(animate);
 
   // Clamp delta time so tab-switching doesn't cause giant physics jumps
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = Math.min(clock.getDelta(), 0.05);
+  totalElapsed += rawDt;
 
-  fpsAccumTime += dt;
+  // Boss-kill slow motion
+  let dt = rawDt;
+  if (bossSlowMoTimer > 0) {
+    bossSlowMoTimer = Math.max(0, bossSlowMoTimer - rawDt);
+    dt = rawDt * 0.35;
+  }
+
+  // FPS counter & adaptive quality safety net
+  fpsAccumTime += rawDt;
   fpsFrameCount += 1;
   if (fpsAccumTime >= 0.25) {
     displayedFps = Math.round(fpsFrameCount / fpsAccumTime);
     fpsAccumTime = 0;
     fpsFrameCount = 0;
+
+    if (
+      isActiveGameplayState(state) &&
+      !adaptiveTriggeredThisSession &&
+      settingsStore.get().qualityPreset !== 'low'
+    ) {
+      if (displayedFps < 40) {
+        lowFpsDuration += 0.25;
+        if (lowFpsDuration >= 4.0) {
+          adaptiveTriggeredThisSession = true;
+          settingsStore.applyPreset('low');
+          hudUI.showPerfToast('Low FPS detected — switched to Low graphics preset');
+        }
+      } else {
+        lowFpsDuration = 0;
+      }
+    }
   }
 
-  damageFeedbackUI.update(dt);
+  damageFeedbackUI.update(rawDt);
 
   if (
     isActiveGameplayState(state) &&
@@ -202,7 +280,8 @@ function animate() {
     currentWeaponSystem &&
     currentViewmodel &&
     currentWaveManager &&
-    currentPickupManager
+    currentPickupManager &&
+    currentParticles
   ) {
     // Debug spawn keys (T = 1, Y = 5) only active when F3 debug overlay is on
     if (debugVisible) {
@@ -217,13 +296,18 @@ function animate() {
 
     player.update(dt, input, currentArena, {
       isAds: currentWeaponSystem.isAds(),
-      sensitivityScale: currentWeaponSystem.getSensitivityScale(),
+      isScoped: currentWeaponSystem.isScoped(),
     });
+
+    audioManager.updateListener(camera);
+    soundSystem.updateHeartbeat(rawDt, player.getHealth() / player.getMaxHealth());
 
     currentWeaponSystem.update(dt, input);
     currentEnemyManager.update(dt);
     currentWaveManager.update(dt);
     currentPickupManager.update(dt);
+    currentArena.update(totalElapsed);
+    currentParticles.update(dt, currentArena.arenaHalfSize);
 
     const vel = player.getVelocity();
     currentViewmodel.update(dt, {
@@ -236,12 +320,14 @@ function animate() {
       reloadProgress: currentWeaponSystem.getReloadProgress(),
     });
 
-    hudUI.update(dt, {
+    hudUI.update(rawDt, {
       weaponSystem: currentWeaponSystem,
       player,
       enemyManager: currentEnemyManager,
       waveManager: currentWaveManager,
       scoreSystem,
+      particleSystem: currentParticles,
+      audioManager,
       arena: currentArena,
       camera,
       fps: displayedFps,
@@ -249,14 +335,25 @@ function animate() {
     });
   }
 
-  // World pass + depth-cleared viewmodel pass
-  renderer.render(scene, camera);
+  // Render world pass (via EffectComposer when post-processing is enabled)
+  const hpPct = player ? player.getHealth() / player.getMaxHealth() : 1;
+  const lowHealthAmount = hpPct < 0.35 ? (0.35 - hpPct) / 0.35 : 0;
+
+  if (settingsStore.get().postProcessing && postProcessing) {
+    postProcessing.render(totalElapsed, lowHealthAmount);
+  } else {
+    renderer.render(scene, camera);
+  }
+
+  // Render depth-cleared viewmodel pass on top
   if (currentViewmodel && state !== GAME_STATES.GAME_OVER) {
     currentViewmodel.render(renderer);
   }
 }
 
 function startGame(weapon) {
+  audioManager.resume();
+  audioManager.setPaused(false);
   gameState.setSelectedWeapon(weapon);
 
   ensureCoreInitialized();
@@ -266,10 +363,14 @@ function startGame(weapon) {
   scoreSystem.reset();
   damageFeedbackUI.reset();
   gameOverUI.hide();
+  bossSlowMoTimer = 0;
+  lowFpsDuration = 0;
+  adaptiveTriggeredThisSession = false;
 
   currentArena = createArena(scene);
   player.reset(currentArena.spawnPoint);
 
+  currentParticles = createParticleSystem(scene);
   currentEnemyManager = createEnemyManager({
     scene,
     arena: currentArena,
@@ -298,19 +399,48 @@ function startGame(weapon) {
     enemyManager: currentEnemyManager,
   });
 
-  // Subscribe to session events
+  // Wire audio & particle effects to game events
   sessionUnsubs.push(
-    currentWeaponSystem.on('shoot', ({ hitEnemy }) => {
+    currentWeaponSystem.on('shoot', ({ weapon: w, hitEnemy, muzzleWorld, direction }) => {
       scoreSystem.recordShotFired();
       if (hitEnemy) scoreSystem.recordShotHit();
+      soundSystem.playWeaponShot(w.id);
+      if (muzzleWorld && direction) {
+        currentParticles.emitMuzzleSparks(muzzleWorld, direction, w.color);
+      }
+    }),
+    currentWeaponSystem.on('dryFire', () => {
+      soundSystem.playDryFire();
+    }),
+    currentWeaponSystem.on('reload', ({ phase, weapon: w }) => {
+      if (phase === 'start') {
+        soundSystem.playReload(w.reloadTime);
+      }
     }),
     currentWeaponSystem.on('hit', (hit) => {
-      if (!hit.isEnemy) return;
-      hudUI.triggerHitMarker({ isHeadshot: hit.isHeadshot, killed: hit.killed });
-      hudUI.spawnDamageNumber(hit.point, hit.damage, hit.isHeadshot);
+      if (hit.isEnemy) {
+        hudUI.triggerHitMarker({ isHeadshot: hit.isHeadshot, killed: hit.killed });
+        hudUI.spawnDamageNumber(hit.point, hit.damage, hit.isHeadshot);
+        soundSystem.playEnemyHit(hit.point, hit.isHeadshot);
+        currentParticles.emitBloodBurst(hit.point, '#ef4444', hit.isHeadshot ? 16 : 10);
+      } else {
+        currentParticles.emitSurfaceImpact(hit.point, hit.normal, hit.weapon.color);
+      }
+    }),
+    currentEnemyManager.on('enemySpawned', (enemy) => {
+      soundSystem.playEnemySpawn(enemy.getPosition());
+    }),
+    currentEnemyManager.on('enemyAttack', ({ position, typeId }) => {
+      soundSystem.playEnemyAttack(position, typeId);
+    }),
+    currentEnemyManager.on('projectileImpact', (pos) => {
+      soundSystem.playProjectileImpact(pos);
+      currentParticles.emitSurfaceImpact(pos, new THREE.Vector3(0, 1, 0), '#c084fc');
     }),
     currentEnemyManager.on('enemyKilled', (enemy) => {
       const isHeadshot = Boolean(enemy.lastHitHeadshot);
+      const pos = enemy.getPosition();
+
       scoreSystem.recordKill({
         baseScore: enemy.type.scoreValue,
         isHeadshot,
@@ -320,15 +450,28 @@ function startGame(weapon) {
         color: enemy.type.color,
         isHeadshot,
       });
-      currentPickupManager.tryDropAt(enemy.getPosition());
+      soundSystem.playEnemyDeath(pos);
+      currentParticles.emitEnemyExplosion(pos, enemy.type.color, Boolean(enemy.type.isBoss));
+
+      if (enemy.type.isBoss) {
+        bossSlowMoTimer = 0.45;
+      }
+
+      currentPickupManager.tryDropAt(pos);
     }),
-    currentPickupManager.onPickup(({ label }) => {
+    currentPickupManager.onPickup(({ type, label }) => {
       hudUI.showPickupToast(label);
+      soundSystem.playPickup(type);
+      currentParticles.emitPickupSparkle(
+        player.getPosition(),
+        type === 'health' ? '#4ade80' : '#38bdf8'
+      );
     }),
     currentWaveManager.onWaveCountdown(({ wave, secondsLeft, isBossWave }) => {
       if (isActiveGameplayState(gameState.getState())) {
         gameState.setState(GAME_STATES.COUNTDOWN);
       }
+      soundSystem.setMusicIntensity(0);
       const prefix = isBossWave ? `BOSS WAVE ${wave}` : `WAVE ${wave}`;
       hudUI.showBanner(`${prefix} STARTS IN ${secondsLeft}...`, {
         duration: 1.1,
@@ -340,6 +483,12 @@ function startGame(weapon) {
         gameState.setState(GAME_STATES.PLAYING);
       }
       scoreSystem.recordWaveReached(wave);
+      soundSystem.setMusicIntensity(isBossWave ? 2 : 1);
+      if (isBossWave) {
+        soundSystem.playBossWarning();
+      } else {
+        soundSystem.playWaveStart();
+      }
       hudUI.showBanner(
         isBossWave ? `WAVE ${wave} — TITAN BOSS INCOMING!` : `WAVE ${wave}`,
         { duration: 2.0, isBoss: isBossWave }
@@ -347,6 +496,8 @@ function startGame(weapon) {
     }),
     currentWaveManager.onWaveCleared(({ wave }) => {
       const bonus = scoreSystem.recordWaveCleared(wave);
+      soundSystem.playWaveCleared();
+      soundSystem.setMusicIntensity(0);
       hudUI.showBanner(`WAVE ${wave} CLEARED! +${bonus}`, { duration: 1.9 });
     })
   );
@@ -358,6 +509,8 @@ function startGame(weapon) {
   hudUI.setDebugVisible(debugVisible);
 
   gameState.setState(GAME_STATES.COUNTDOWN);
+  soundSystem.playDraw();
+  soundSystem.startMusic();
   currentWaveManager.start();
 
   clock.getDelta();
@@ -373,6 +526,7 @@ function returnToMenu() {
 
   gameState.setState(GAME_STATES.MENU);
   stopLoop();
+  soundSystem.stopMusic();
 
   if (input) {
     input.exitPointerLock();
@@ -382,17 +536,33 @@ function returnToMenu() {
   disposeSessionObjects();
   damageFeedbackUI.reset();
   gameOverUI.hide();
+  settingsUI.close();
   hudUI.hide();
   pauseOverlay.classList.add('hidden');
   weaponSelectUI.show();
 }
 
 // Mount UI overlays
+const settingsUI = createSettingsUI({
+  container: settingsOverlay,
+  onUiClick: () => {
+    audioManager.resume();
+    soundSystem.playUiClick();
+  },
+  onUiHover: () => soundSystem.playUiHover(),
+});
+
 const weaponSelectUI = createWeaponSelectUI({
   container: menuOverlay,
   weapons: WEAPONS,
   initialWeaponId: gameState.getSelectedWeapon().id,
   onStart: startGame,
+  onOpenSettings: () => settingsUI.open(),
+  onUiClick: () => {
+    audioManager.resume();
+    soundSystem.playUiClick();
+  },
+  onUiHover: () => soundSystem.playUiHover(),
 });
 
 const gameOverUI = createGameOverUI({
@@ -401,23 +571,35 @@ const gameOverUI = createGameOverUI({
   onMainMenu: returnToMenu,
 });
 
-// Click anywhere on pause overlay (except the menu button) to resume and re-lock pointer
+// Pause overlay click-to-resume & buttons
 pauseOverlay.addEventListener('click', (event) => {
-  if (event.target === pauseMenuBtn) return;
+  if (event.target === pauseMenuBtn || event.target === pauseSettingsBtn) return;
+  if (settingsUI.isOpen()) return;
   if (gameState.is(GAME_STATES.PAUSED) && input) {
     input.requestPointerLock();
   }
 });
 
+pauseSettingsBtn.addEventListener('click', (event) => {
+  event.stopPropagation();
+  soundSystem.playUiClick();
+  settingsUI.open();
+});
+
 pauseMenuBtn.addEventListener('click', (event) => {
   event.stopPropagation();
+  soundSystem.playUiClick();
   returnToMenu();
 });
 
-// Fallback Escape pause in case pointer lock was not active
+// Escape closes Settings if open, or pauses gameplay if pointer lock wasn't active
 window.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (settingsUI.isOpen()) {
+    settingsUI.close();
+    return;
+  }
   if (
-    event.key === 'Escape' &&
     isActiveGameplayState(gameState.getState()) &&
     input &&
     !input.isPointerLocked()
@@ -426,14 +608,22 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-// Keep renderer and both cameras in sync with the window
+// Keep renderer, post-processing composer, and both cameras in sync with the window
 window.addEventListener('resize', () => {
   if (!renderer || !camera) return;
-  const aspect = window.innerWidth / window.innerHeight;
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const pixelRatio = Math.min(window.devicePixelRatio, 2);
+  const aspect = width / height;
+
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
   if (currentViewmodel) {
     currentViewmodel.resize(aspect);
   }
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(width, height);
+  if (postProcessing) {
+    postProcessing.resize(width, height, pixelRatio);
+  }
 });

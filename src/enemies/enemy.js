@@ -135,7 +135,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
       return false;
     },
 
-    update(dt, { player, arena, enemies, onSpawnProjectile }) {
+    update(dt, { player, arena, enemies, onSpawnProjectile, onAttack }) {
       stateTimer += dt;
       attackCooldown = Math.max(0, attackCooldown - dt);
       hitFlash = Math.max(0, hitFlash - dt * 6.5);
@@ -154,6 +154,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
           hitFlash,
           spawnProgress: progress,
           deathProgress: 0,
+          hpRatio: health / type.health,
         });
         if (stateTimer >= SPAWN_DURATION) {
           state = ENEMY_STATES.CHASING;
@@ -171,6 +172,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
           hitFlash,
           spawnProgress: 1,
           deathProgress,
+          hpRatio: 0,
         });
         return;
       }
@@ -216,6 +218,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
             attackCooldown = type.attackCooldown;
             attackAnim = 1.0;
             player.takeDamage(type.damage, position);
+            if (onAttack) onAttack(position, type.id);
           }
         } else {
           state = ENEMY_STATES.CHASING;
@@ -244,6 +247,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
             attackCooldown = type.attackCooldown;
             attackAnim = 1.0;
             onSpawnProjectile(_rayOrigin, _rayDir, type);
+            if (onAttack) onAttack(position, type.id);
           } else {
             state = ENEMY_STATES.CHASING;
           }
@@ -326,6 +330,7 @@ export function createEnemy({ id, type, model, spawnPos }) {
         hitFlash,
         spawnProgress: 1,
         deathProgress: 0,
+        hpRatio: health / type.health,
       });
     },
   };

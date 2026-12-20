@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { settingsStore } from '../settings/settingsStore.js';
 
 const DAMAGE_NUM_POOL_SIZE = 16;
 const DAMAGE_NUM_DURATION = 0.65;
@@ -38,11 +39,15 @@ export function createHudUI() {
   const minimapCtx = minimapCanvas.getContext('2d');
 
   const crosshairEl = document.getElementById('crosshair');
+  const crosshairDot = crosshairEl.querySelector('.crosshair-dot');
   const crosshairTop = document.getElementById('crosshair-top');
   const crosshairBottom = document.getElementById('crosshair-bottom');
   const crosshairLeft = document.getElementById('crosshair-left');
   const crosshairRight = document.getElementById('crosshair-right');
   const hitMarkerEl = document.getElementById('hit-marker');
+
+  const fpsCounterEl = document.getElementById('fps-counter');
+  const perfToastEl = document.getElementById('perf-toast');
 
   const damageLayerEl = document.getElementById('damage-numbers-layer');
   const scopeOverlay = document.getElementById('scope-overlay');
@@ -59,10 +64,23 @@ export function createHudUI() {
   const debugPosEl = document.getElementById('debug-pos');
   const debugWeaponEl = document.getElementById('debug-weapon');
   const debugEnemiesEl = document.getElementById('debug-enemies');
+  const debugPerfEl = document.getElementById('debug-perf');
 
   let hitMarkerTimer = 0;
   let bannerTimer = 0;
   let toastTimer = 0;
+  let perfToastTimer = 0;
+
+  function applySettingsToHud(s) {
+    const col = s.crosshairColor;
+    crosshairDot.style.background = col;
+    crosshairTop.style.background = col;
+    crosshairBottom.style.background = col;
+    crosshairLeft.style.background = col;
+    crosshairRight.style.background = col;
+  }
+  settingsStore.onChange(applySettingsToHud);
+  applySettingsToHud(settingsStore.get());
 
   // Cached values to avoid redundant DOM writes
   const last = {
@@ -190,6 +208,7 @@ export function createHudUI() {
       hitMarkerEl.classList.add('hidden');
       waveBannerEl.classList.add('hidden');
       pickupToastEl.classList.add('hidden');
+      fpsCounterEl.classList.toggle('hidden', !settingsStore.get().showFps);
 
       clearFloatingNumbers();
       clearKillFeed();
@@ -209,6 +228,8 @@ export function createHudUI() {
       hitMarkerEl.classList.add('hidden');
       waveBannerEl.classList.add('hidden');
       pickupToastEl.classList.add('hidden');
+      fpsCounterEl.classList.add('hidden');
+      perfToastEl.classList.add('hidden');
 
       clearFloatingNumbers();
       clearKillFeed();
@@ -229,6 +250,12 @@ export function createHudUI() {
       pickupToastEl.textContent = text;
       pickupToastEl.classList.remove('hidden');
       toastTimer = 1.6;
+    },
+
+    showPerfToast(text) {
+      perfToastEl.textContent = text;
+      perfToastEl.classList.remove('hidden');
+      perfToastTimer = 4.0;
     },
 
     addKillFeedEntry({ enemyName, color, isHeadshot }) {
@@ -275,7 +302,7 @@ export function createHudUI() {
       slot.el.classList.remove('hidden');
     },
 
-    update(dt, { weaponSystem, player, enemyManager, waveManager, scoreSystem, arena, camera, fps, debugVisible }) {
+    update(dt, { weaponSystem, player, enemyManager, waveManager, scoreSystem, particleSystem, audioManager, arena, camera, fps, debugVisible }) {
       // 1. Health bar
       const hp = Math.round(player.getHealth());
       if (hp !== last.hp) {
@@ -330,6 +357,19 @@ export function createHudUI() {
         if (toastTimer <= 0) {
           pickupToastEl.classList.add('hidden');
         }
+      }
+      if (perfToastTimer > 0) {
+        perfToastTimer -= dt;
+        if (perfToastTimer <= 0) {
+          perfToastEl.classList.add('hidden');
+        }
+      }
+
+      // Lightweight FPS counter (when Show FPS setting is enabled)
+      const showFps = settingsStore.get().showFps;
+      fpsCounterEl.classList.toggle('hidden', !showFps);
+      if (showFps) {
+        fpsCounterEl.textContent = `${fps} FPS`;
       }
 
       // 5. Kill feed fade-out
@@ -429,6 +469,9 @@ export function createHudUI() {
           `AMMO: ${ammo}/${maxAmmo} | SPREAD: ${spread.toFixed(3)} | ${weaponSystem.getFireState()}`;
         const count = enemyManager ? enemyManager.getActiveCount() : 0;
         debugEnemiesEl.textContent = `ENEMIES: ${count} | HP: ${hp}/${player.getMaxHealth()}`;
+        const pCount = particleSystem ? particleSystem.getActiveCount() : 0;
+        const vCount = audioManager ? audioManager.getActiveVoiceCount() : 0;
+        debugPerfEl.textContent = `PARTICLES: ${pCount} | VOICES: ${vCount}`;
       }
     },
   };

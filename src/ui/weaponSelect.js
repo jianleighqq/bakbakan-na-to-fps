@@ -68,6 +68,9 @@ export function createWeaponSelectUI({
   weapons,
   initialWeaponId,
   onStart,
+  onOpenSettings,
+  onUiClick,
+  onUiHover,
 }) {
   let selectedWeapon =
     weapons.find((w) => w.id === initialWeaponId) || weapons[0];
@@ -87,9 +90,14 @@ export function createWeaponSelectUI({
           Equipped: <strong id="selected-weapon-name"></strong>
         </div>
         <div id="menu-records" class="menu-records"></div>
-        <button type="button" id="start-game-btn" class="start-button">
-          START GAME
-        </button>
+        <div class="menu-actions">
+          <button type="button" id="menu-settings-btn" class="pause-menu-btn">
+            Settings
+          </button>
+          <button type="button" id="start-game-btn" class="start-button">
+            START GAME
+          </button>
+        </div>
       </footer>
     </div>
   `;
@@ -98,6 +106,7 @@ export function createWeaponSelectUI({
   const selectedNameEl = container.querySelector('#selected-weapon-name');
   const recordsEl = container.querySelector('#menu-records');
   const startBtn = container.querySelector('#start-game-btn');
+  const settingsBtn = container.querySelector('#menu-settings-btn');
 
   function refreshRecords() {
     const { highScore, bestWave } = loadBestRecords();
@@ -152,8 +161,12 @@ export function createWeaponSelectUI({
     `;
 
     card.addEventListener('click', () => {
+      if (onUiClick) onUiClick();
       selectedWeapon = weapon;
       updateSelectionUI();
+    });
+    card.addEventListener('mouseenter', () => {
+      if (onUiHover) onUiHover();
     });
 
     cardButtons.set(weapon.id, card);
@@ -161,7 +174,19 @@ export function createWeaponSelectUI({
   }
 
   startBtn.addEventListener('click', () => {
+    if (onUiClick) onUiClick();
     onStart(selectedWeapon);
+  });
+  startBtn.addEventListener('mouseenter', () => {
+    if (onUiHover) onUiHover();
+  });
+
+  settingsBtn.addEventListener('click', () => {
+    if (onUiClick) onUiClick();
+    if (onOpenSettings) onOpenSettings();
+  });
+  settingsBtn.addEventListener('mouseenter', () => {
+    if (onUiHover) onUiHover();
   });
 
   updateSelectionUI();

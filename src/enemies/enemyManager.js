@@ -51,6 +51,8 @@ export function createEnemyManager({ scene, arena, player }) {
   const listeners = {
     enemySpawned: new Set(),
     enemyKilled: new Set(),
+    enemyAttack: new Set(),
+    projectileImpact: new Set(),
   };
 
   function emit(event, payload) {
@@ -271,6 +273,7 @@ export function createEnemyManager({ scene, arena, player }) {
         }
       }
       if (hitWall) {
+        emit('projectileImpact', pos.clone());
         p.active = false;
         p.mesh.visible = false;
         continue;
@@ -374,6 +377,7 @@ export function createEnemyManager({ scene, arena, player }) {
           arena,
           enemies,
           onSpawnProjectile: spawnProjectile,
+          onAttack: (pos, typeId) => emit('enemyAttack', { position: pos.clone(), typeId }),
         });
         if (enemy.isFinished()) {
           removeEnemyAt(i);

@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { moveAndCollide } from './collision.js';
+import { settingsStore } from './settings/settingsStore.js';
 
 const EYE_HEIGHT = 1.7;
 const PLAYER_HEIGHT = 1.85;
 const PLAYER_RADIUS = 0.4;
-const MOUSE_SENSITIVITY = 0.0022;
+const BASE_MOUSE_SENSITIVITY = 0.0022;
 
 const WALK_SPEED = 7.5;
 const SPRINT_SPEED = 11.5;
@@ -25,8 +26,8 @@ const REGEN_RATE = 6.0; // HP per second
 /**
  * First-Person Player Controller
  *
- * Manages yaw/pitch look, camera recoil & hit shake, WASD + sprint + jump
- * physics, player health/regeneration, and AABB/ramp collision resolution.
+ * Reads sensitivity, invertY, and screen shake from `settingsStore`.
+ * Manages look, recoil, landing camera dip, footsteps, health/regen, and collisions.
  */
 export function createPlayerController(camera) {
   camera.rotation.order = 'YXZ';
@@ -42,8 +43,10 @@ export function createPlayerController(camera) {
   let recoilPitch = 0;
   let recoilYaw = 0;
   let shakeIntensity = 0;
+  let landingDip = 0;
   let grounded = false;
   let sprinting = false;
+  let stepDistance = 0;
 
   // Health state
   let health = MAX_HEALTH;
@@ -52,12 +55,17 @@ export function createPlayerController(camera) {
 
   const damageListeners = new Set();
   const deathListeners = new Set();
+  const footstepListeners = new Set();
+  const jumpListeners = new Set();
+  const landListeners = new Set();
 
   function syncCamera() {
-    const shakeX = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity : 0;
-    const shakeY = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity : 0;
+    const shakeScale = settingsStore.getShakeScale();
+    const s = shakeIntensity * shakeScale;
+    const shakeX = s > 0 ? (Math.random() - 0.5) * s : 0;
+    const shakeY = s > 0 ? (Math.random() - 0.5) * s : 0;
 
-    camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
+    camera.position.set(position.x, position.y + EYE_HEIGHT + landingDip, position.z);
     camera.rotation.y = yaw + recoilYaw + shakeY;
     camera.rotation.x = THREE.MathUtils.clamp(
       pitch + recoilPitch + shakeX,
@@ -75,8 +83,10 @@ export function createPlayerController(camera) {
       recoilPitch = 0;
       recoilYaw = 0;
       shakeIntensity = 0;
+      landingDip = 0;
       grounded = false;
       sprinting = false;
+      stepDistance = 0;
       health = MAX_HEALTH;
       timeSinceDamage = REGEN_DELAY;
       dead = false;
@@ -88,17 +98,16 @@ export function createPlayerController(camera) {
       recoilYaw += yawKick;
     },
 
-    /**
-     * Apply damage to the player, trigger screen shake, and emit death if <= 0.
-     * @param {number} amount
-     * @param {THREE.Vector3} [sourcePosition]
-     */
+    addShake(amount) {
+      shakeIntensity = Math.min(0.07, shakeIntensity + amount);
+    },
+
     takeDamage(amount, sourcePosition = null) {
       if (dead || amount <= 0) return;
 
       health = Math.max(0, health - amount);
       timeSinceDamage = 0;
-      shakeIntensity = Math.min(0.06, shakeIntensity + 0.032);
+      shakeIntensity = Math.min(0.07, shakeIntensity + 0.032);
 
       for (const fn of damageListeners) {
         fn({
@@ -128,14 +137,27 @@ export function createPlayerController(camera) {
       damageListeners.add(handler);
       return () => damageListeners.delete(handler);
     },
-
     onPlayerDeath(handler) {
       deathListeners.add(handler);
       return () => deathListeners.delete(handler);
     },
+    onFootstep(handler) {
+      footstepListeners.add(handler);
+      return () => footstepListeners.delete(handler);
+    },
+    onJump(handler) {
+      jumpListeners.add(handler);
+      return () => jumpListeners.delete(handler);
+    },
+    onLand(handler) {
+      landListeners.add(handler);
+      return () => landListeners.delete(handler);
+    },
 
-    update(dt, input, arena, { isAds = false, sensitivityScale = 1 } = {}) {
+    update(dt, input, arena, { isAds = false, isScoped = false } = {}) {
       if (dead) return;
+
+      const settings = settingsStore.get();
 
       // Health regeneration after REGEN_DELAY seconds without taking damage
       timeSinceDamage += dt;
@@ -143,16 +165,19 @@ export function createPlayerController(camera) {
         health = Math.min(MAX_HEALTH, health + REGEN_RATE * dt);
       }
 
-      // Decay hit screen-shake
+      // Decay hit/weapon screen-shake and landing camera dip
       shakeIntensity = Math.max(0, shakeIntensity - dt * 0.18);
+      landingDip *= Math.exp(-14 * dt);
 
-      // 1. Mouse look (yaw on body, pitch on camera clamped to +/-89 deg)
+      // 1. Mouse look (reads sensitivity, ADS multiplier, and invertY from settingsStore)
       const { dx, dy } = input.consumeMouseDelta();
-      const sens = MOUSE_SENSITIVITY * sensitivityScale;
-      yaw -= dx * sens;
-      pitch = THREE.MathUtils.clamp(pitch - dy * sens, -MAX_PITCH, MAX_PITCH);
+      const adsMult = isScoped ? settings.adsSensitivity * 0.55 : isAds ? settings.adsSensitivity : 1;
+      const sens = BASE_MOUSE_SENSITIVITY * settings.mouseSensitivity * adsMult;
+      const ySign = settings.invertY ? -1 : 1;
 
-      // Smoothly recover camera recoil back toward original aim
+      yaw -= dx * sens;
+      pitch = THREE.MathUtils.clamp(pitch - dy * sens * ySign, -MAX_PITCH, MAX_PITCH);
+
       const decay = Math.exp(-RECOIL_RECOVERY_RATE * dt);
       recoilPitch *= decay;
       recoilYaw *= decay;
@@ -198,8 +223,11 @@ export function createPlayerController(camera) {
       if (input.isJump() && grounded) {
         velocity.y = JUMP_VELOCITY;
         grounded = false;
+        for (const fn of jumpListeners) fn();
       }
 
+      const prevVelY = velocity.y;
+      const wasGrounded = grounded;
       velocity.y -= GRAVITY * dt;
 
       // 5. Move and resolve collisions
@@ -210,6 +238,25 @@ export function createPlayerController(camera) {
         arenaHalfSize: arena.arenaHalfSize,
       });
       grounded = result.grounded;
+
+      // Landing camera dip & thud
+      if (!wasGrounded && grounded && prevVelY < -3.0) {
+        landingDip = Math.max(-0.16, prevVelY * 0.012);
+        for (const fn of landListeners) fn();
+      }
+
+      // Footsteps synced to walking/sprinting distance
+      const horizSpeed = Math.hypot(velocity.x, velocity.z);
+      if (grounded && horizSpeed > 1.2) {
+        stepDistance += horizSpeed * dt;
+        const stride = sprinting ? 2.4 : 2.1;
+        if (stepDistance >= stride) {
+          stepDistance = 0;
+          for (const fn of footstepListeners) fn(sprinting);
+        }
+      } else {
+        stepDistance = 0;
+      }
 
       syncCamera();
     },

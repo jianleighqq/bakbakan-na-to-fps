@@ -21,6 +21,7 @@ export function createEnemyGeometryCache() {
     cannon: new THREE.CylinderGeometry(0.09, 0.11, 0.65, 10),
     eye: new THREE.SphereGeometry(0.055, 8, 8),
     visor: new THREE.BoxGeometry(0.28, 0.08, 0.06),
+    ring: new THREE.RingGeometry(0.45, 0.72, 20),
   };
 
   return {
@@ -46,15 +47,41 @@ export function createEnemyModel({ enemyId, type, geoCache }) {
     color: type.color,
     roughness: 0.55,
     metalness: 0.35,
+    transparent: true,
+    opacity: 1,
   });
   const darkMat = new THREE.MeshStandardMaterial({
     color: '#1e293b',
     roughness: 0.65,
     metalness: 0.45,
+    transparent: true,
+    opacity: 1,
   });
   const eyeMat = new THREE.MeshBasicMaterial({
     color: type.id === 'shooter' ? '#e879f9' : '#fef08a',
   });
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: type.color,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.7,
+  });
+
+  // Spawn-in light ring on the floor
+  const spawnRing = new THREE.Mesh(geoCache.ring, ringMat);
+  spawnRing.rotation.x = -Math.PI / 2;
+  spawnRing.position.y = 0.04;
+  root.add(spawnRing);
+
+  // Boss aura ring
+  let bossAura = null;
+  if (type.isBoss) {
+    bossAura = new THREE.Mesh(geoCache.ring, ringMat);
+    bossAura.rotation.x = -Math.PI / 2;
+    bossAura.position.y = 0.06;
+    bossAura.scale.setScalar(1.45);
+    root.add(bossAura);
+  }
 
   // 1. Torso (primary body hitbox)
   const torsoGeo =
@@ -146,19 +173,35 @@ export function createEnemyModel({ enemyId, type, geoCache }) {
     root,
     hitboxMeshes: [headMesh, bodyMesh],
 
-    updateAnimation(dt, { state, speed, attackAnim, hitFlash, spawnProgress, deathProgress }) {
-      // Spawn scale-in
+    updateAnimation(dt, { state, speed, attackAnim, hitFlash, spawnProgress, deathProgress, hpRatio = 1 }) {
+      // Spawn scale-in + floor ring
       if (state === 'SPAWNING') {
         const s = Math.max(0.05, spawnProgress) * type.scale;
         root.scale.setScalar(s);
+        spawnRing.visible = true;
+        spawnRing.scale.setScalar(0.6 + spawnProgress * 1.1);
+        ringMat.opacity = (1 - spawnProgress) * 0.85;
       } else if (state === 'DEAD') {
-        // Tip over backward and sink slightly
+        spawnRing.visible = false;
+        if (bossAura) bossAura.visible = false;
+        // Tip over backward and dissolve
         bodyPivot.rotation.x = THREE.MathUtils.lerp(0, -Math.PI / 2, Math.min(1, deathProgress * 1.6));
         bodyPivot.position.y = -0.35 * deathProgress;
+        const fade = Math.max(0, 1 - Math.max(0, deathProgress - 0.25) * 1.35);
+        bodyMat.opacity = fade;
+        darkMat.opacity = fade;
         const fadeScale = Math.max(0.01, (1 - Math.max(0, deathProgress - 0.5) * 2) * type.scale);
         root.scale.setScalar(fadeScale);
       } else {
+        spawnRing.visible = false;
+        if (bossAura) {
+          bossAura.visible = true;
+          bossAura.rotation.z += dt * 1.8;
+          ringMat.opacity = 0.45 + Math.sin(performance.now() * 0.006) * 0.2;
+        }
         root.scale.setScalar(type.scale);
+        bodyMat.opacity = 1;
+        darkMat.opacity = 1;
         bodyPivot.position.y = 0;
         bodyPivot.rotation.x = type.id === 'runner' ? 0.18 : 0;
       }
@@ -189,10 +232,13 @@ export function createEnemyModel({ enemyId, type, geoCache }) {
         bodyPivot.position.z = 0;
       }
 
-      // Hit flash (brief white emissive pulse)
+      // Hit flash (brief white emissive pulse) or low-health warning pulse
       if (hitFlash > 0) {
         bodyMat.emissive.setHex(0xffffff);
         bodyMat.emissiveIntensity = hitFlash * 0.9;
+      } else if (hpRatio < 0.35 && state !== 'DEAD') {
+        bodyMat.emissive.set(type.color);
+        bodyMat.emissiveIntensity = 0.25 + Math.abs(Math.sin(performance.now() * 0.01)) * 0.45;
       } else {
         bodyMat.emissiveIntensity = 0;
       }
@@ -202,6 +248,7 @@ export function createEnemyModel({ enemyId, type, geoCache }) {
       bodyMat.dispose();
       darkMat.dispose();
       eyeMat.dispose();
+      ringMat.dispose();
     },
   };
 }

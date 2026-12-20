@@ -117,7 +117,14 @@
       <div id="debug-pos">POS: 0.00, 0.00, 0.00</div>
       <div id="debug-weapon">AMMO: 0/0 | SPREAD: 0.000 | READY</div>
       <div id="debug-enemies">ENEMIES: 0 | HP: 100/100</div>
+      <div id="debug-perf">PARTICLES: 0 | VOICES: 0</div>
     </div>
+
+    <!-- Lightweight FPS counter (when Settings -> Show FPS is enabled) -->
+    <div id="fps-counter" class="fps-counter hidden">60 FPS</div>
+
+    <!-- Adaptive performance notification -->
+    <div id="perf-toast" class="perf-toast hidden"></div>
 
     <!-- Pause overlay (shown when pointer lock is lost) -->
     <div id="pause-overlay" class="pause-overlay hidden">
@@ -125,9 +132,14 @@
         <span class="menu-eyebrow">Simulation Paused</span>
         <h2 class="pause-title">Click to Resume</h2>
         <p class="pause-subtitle">Click anywhere on screen to re-lock mouse and continue.</p>
-        <button type="button" id="pause-menu-btn" class="pause-menu-btn">
-          Return to Weapon Menu
-        </button>
+        <div class="pause-actions">
+          <button type="button" id="pause-settings-btn" class="pause-menu-btn">
+            Settings
+          </button>
+          <button type="button" id="pause-menu-btn" class="pause-menu-btn">
+            Return to Weapon Menu
+          </button>
+        </div>
       </div>
     </div>
 
@@ -136,6 +148,9 @@
 
     <!-- Weapon Select menu overlay (visible in MENU state) -->
     <div id="weapon-select-overlay" class="menu-overlay"></div>
+
+    <!-- Settings Modal Overlay -->
+    <div id="settings-overlay" class="settings-overlay hidden"></div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
+import { settingsStore } from './settings/settingsStore.js';
 
-// Reserve ammo constant (kept explicit so Step 5/6 can switch to finite ammo)
+// Reserve ammo constant (kept explicit so future steps can switch to finite ammo)
 export const RESERVE_AMMO = Infinity;
 
-const BASE_FOV = 75;
 const DEFAULT_ADS_FOV = 55;
 const SNIPER_ADS_FOV = 22;
 
@@ -13,14 +13,17 @@ const TRACER_DURATION = 0.09;
 const IMPACT_POOL_SIZE = 32;
 const IMPACT_DURATION = 2.0;
 
+const SHELL_POOL_SIZE = 16;
+const SHELL_DURATION = 1.4;
+
 const MUZZLE_FLASH_DURATION = 0.045;
 
-// Per-weapon camera recoil tuning (radians)
+// Per-weapon camera recoil & shake tuning (radians)
 const RECOIL_TUNING = {
-  pistol: { pitch: 0.022, yaw: 0.008, bloom: 0.012 },
-  'assault-rifle': { pitch: 0.018, yaw: 0.009, bloom: 0.008 },
-  shotgun: { pitch: 0.065, yaw: 0.02, bloom: 0.02 },
-  'sniper-rifle': { pitch: 0.095, yaw: 0.015, bloom: 0.03 },
+  pistol: { pitch: 0.022, yaw: 0.008, bloom: 0.012, shake: 0.008, fovPunch: 0.6 },
+  'assault-rifle': { pitch: 0.018, yaw: 0.009, bloom: 0.008, shake: 0.007, fovPunch: 0.5 },
+  shotgun: { pitch: 0.065, yaw: 0.02, bloom: 0.02, shake: 0.026, fovPunch: 2.8 },
+  'sniper-rifle': { pitch: 0.095, yaw: 0.015, bloom: 0.03, shake: 0.032, fovPunch: 3.5 },
 };
 
 /**
@@ -71,6 +74,7 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
   let adsActive = false;
   let scopedActive = false;
   let fireStateLabel = 'READY';
+  let fovPunch = 0;
 
   // Reusable math temporaries (avoids per-shot GC allocations)
   const shootOrigin = new THREE.Vector3();
@@ -134,6 +138,59 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
   scene.add(muzzleLight);
   let muzzleFlashTimer = 0;
 
+  // Pooled brass shell casings
+  const shellGeo = new THREE.CylinderGeometry(0.014, 0.014, weapon.id === 'shotgun' ? 0.065 : 0.042, 6);
+  const shellPool = [];
+  for (let i = 0; i < SHELL_POOL_SIZE; i++) {
+    const mat = new THREE.MeshStandardMaterial({
+      color: weapon.id === 'shotgun' ? '#dc2626' : '#eab308',
+      roughness: 0.35,
+      metalness: 0.8,
+      transparent: true,
+      opacity: 1,
+    });
+    const mesh = new THREE.Mesh(shellGeo, mat);
+    mesh.visible = false;
+    scene.add(mesh);
+    shellPool.push({
+      mesh,
+      mat,
+      vel: new THREE.Vector3(),
+      rotVel: new THREE.Vector3(),
+      age: 0,
+      bounced: false,
+      active: false,
+    });
+  }
+  let shellCursor = 0;
+
+  function spawnShellCasing() {
+    const slot = shellPool[shellCursor];
+    shellCursor = (shellCursor + 1) % SHELL_POOL_SIZE;
+
+    const ejectOrigin = camera.localToWorld(new THREE.Vector3(0.24, -0.14, -0.35));
+    slot.mesh.position.copy(ejectOrigin);
+    slot.mesh.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+
+    camRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    camUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    slot.vel
+      .copy(camRight)
+      .multiplyScalar(2.2 + Math.random() * 1.1)
+      .addScaledVector(camUp, 1.6 + Math.random() * 0.8);
+
+    slot.rotVel.set(
+      (Math.random() - 0.5) * 18,
+      (Math.random() - 0.5) * 18,
+      (Math.random() - 0.5) * 18
+    );
+    slot.mat.opacity = 1;
+    slot.age = 0;
+    slot.bounced = false;
+    slot.active = true;
+    slot.mesh.visible = true;
+  }
+
   function spawnTracer(start, end) {
     const slot = tracerPool[tracerCursor];
     tracerCursor = (tracerCursor + 1) % TRACER_POOL_SIZE;
@@ -165,6 +222,8 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
   function triggerMuzzleFlash(muzzlePos) {
     if (scopedActive) return;
     muzzleMesh.position.copy(muzzlePos);
+    muzzleMesh.rotation.z = Math.random() * Math.PI * 2;
+    muzzleMesh.scale.setScalar(0.85 + Math.random() * 0.65);
     muzzleMesh.visible = true;
     muzzleMat.opacity = 0.95;
     muzzleLight.position.copy(muzzlePos);
@@ -200,6 +259,38 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
       if (muzzleFlashTimer <= 0) {
         muzzleMesh.visible = false;
         muzzleLight.intensity = 0;
+      }
+    }
+
+    for (const slot of shellPool) {
+      if (!slot.active) continue;
+      slot.age += dt;
+      if (slot.age >= SHELL_DURATION) {
+        slot.active = false;
+        slot.mesh.visible = false;
+        continue;
+      }
+      slot.vel.y -= 14 * dt;
+      slot.mesh.position.addScaledVector(slot.vel, dt);
+      slot.mesh.rotation.x += slot.rotVel.x * dt;
+      slot.mesh.rotation.y += slot.rotVel.y * dt;
+      slot.mesh.rotation.z += slot.rotVel.z * dt;
+
+      if (slot.mesh.position.y <= 0.03) {
+        slot.mesh.position.y = 0.03;
+        if (!slot.bounced) {
+          slot.vel.y = Math.abs(slot.vel.y) * 0.35;
+          slot.vel.x *= 0.55;
+          slot.vel.z *= 0.55;
+          slot.bounced = true;
+        } else {
+          slot.vel.set(0, 0, 0);
+          slot.rotVel.set(0, 0, 0);
+        }
+      }
+
+      if (slot.age > SHELL_DURATION - 0.35) {
+        slot.mat.opacity = Math.max(0, (SHELL_DURATION - slot.age) / 0.35);
       }
     }
   }
@@ -241,9 +332,12 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
     const tuning = RECOIL_TUNING[weapon.id] || RECOIL_TUNING.pistol;
     const yawKick = (Math.random() - 0.5) * 2 * tuning.yaw;
     player.addRecoil(tuning.pitch, yawKick);
+    player.addShake(tuning.shake);
+    fovPunch = Math.min(5, fovPunch + tuning.fovPunch);
     recoilBloom = Math.min(0.08, recoilBloom + tuning.bloom);
 
     viewmodel.triggerRecoil(weapon.id === 'sniper-rifle' ? 1.6 : weapon.id === 'shotgun' ? 1.4 : 1.0);
+    spawnShellCasing();
 
     // Compute camera basis vectors for cone spread
     camera.getWorldDirection(shootDir);
@@ -333,6 +427,8 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
       ammo,
       maxAmmo: weapon.magazineSize,
       hitEnemy: anyEnemyHitThisShot,
+      muzzleWorld: muzzleWorld.clone(),
+      direction: shootDir.clone(),
     });
 
     // Empty magazine triggers an automatic reload
@@ -382,11 +478,13 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
       adsActive = input.isAdsHeld() && !reloading && !isSprinting;
       scopedActive = adsActive && weapon.id === 'sniper-rifle';
 
-      const targetFov = adsActive
+      fovPunch = Math.max(0, fovPunch - dt * 22);
+      const baseFov = settingsStore.get().fov + (isSprinting ? 5 : 0);
+      const targetFov = (adsActive
         ? weapon.id === 'sniper-rifle'
           ? SNIPER_ADS_FOV
           : DEFAULT_ADS_FOV
-        : BASE_FOV;
+        : baseFov) + fovPunch;
 
       if (Math.abs(camera.fov - targetFov) > 0.05) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 14);
@@ -428,6 +526,7 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
         if (ammo > 0) {
           fireShot();
         } else {
+          emitter.emit('dryFire', { weapon });
           startReload();
         }
       }
@@ -451,11 +550,18 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
       cancelReload();
       emitter.clear();
 
-      // Reset camera FOV back to default
-      if (camera.fov !== BASE_FOV) {
-        camera.fov = BASE_FOV;
+      // Reset camera FOV back to settings default
+      const defaultFov = settingsStore.get().fov;
+      if (camera.fov !== defaultFov) {
+        camera.fov = defaultFov;
         camera.updateProjectionMatrix();
       }
+
+      for (const slot of shellPool) {
+        scene.remove(slot.mesh);
+        slot.mat.dispose();
+      }
+      shellGeo.dispose();
 
       for (const slot of tracerPool) {
         scene.remove(slot.line);

@@ -137,16 +137,18 @@ export function createArena(scene) {
   dirLight.shadow.bias = -0.0005;
   root.add(dirLight);
 
-  // Colored atmospheric point lights
+  // Colored atmospheric point lights (non-shadow-casting for performance)
   const pointLights = [
-    { color: '#38bdf8', intensity: 14, distance: 22, pos: [17, 4.5, 0] },
-    { color: '#f59e0b', intensity: 12, distance: 20, pos: [-16, 4.0, -14] },
-    { color: '#a855f7', intensity: 12, distance: 20, pos: [-14, 4.0, 16] },
+    { color: '#38bdf8', intensity: 14, distance: 22, pos: [17, 4.5, 0], base: 14 },
+    { color: '#f59e0b', intensity: 12, distance: 20, pos: [-16, 4.0, -14], base: 12 },
+    { color: '#a855f7', intensity: 12, distance: 20, pos: [-14, 4.0, 16], base: 12 },
   ];
+  const animatedLights = [];
   for (const pl of pointLights) {
     const light = new THREE.PointLight(pl.color, pl.intensity, pl.distance, 1.5);
     light.position.set(...pl.pos);
     root.add(light);
+    animatedLights.push({ light, base: pl.base, phase: Math.random() * Math.PI * 2 });
   }
 
   // Materials
@@ -318,6 +320,24 @@ export function createArena(scene) {
     dir: 1, // Rises as X increases
   });
 
+  // 7. Animated Hologram Rings (cheap emissive polish)
+  const holoRingGeo = trackGeo(new THREE.TorusGeometry(2.4, 0.045, 8, 36));
+  const holoRingMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      transparent: true,
+      opacity: 0.45,
+    })
+  );
+  const holoRing1 = new THREE.Mesh(holoRingGeo, holoRingMat);
+  holoRing1.position.set(17, 5.2, 0);
+  root.add(holoRing1);
+
+  const holoRing2 = new THREE.Mesh(holoRingGeo, holoRingMat);
+  holoRing2.position.set(0, 7.5, 0);
+  holoRing2.scale.setScalar(1.4);
+  root.add(holoRing2);
+
   scene.add(root);
 
   return {
@@ -325,6 +345,17 @@ export function createArena(scene) {
     meshes,
     arenaHalfSize: ARENA_HALF_SIZE,
     spawnPoint: new THREE.Vector3(-18, 0, 0),
+    update(timeSec) {
+      holoRing1.rotation.y = timeSec * 0.6;
+      holoRing1.rotation.x = Math.sin(timeSec * 0.4) * 0.35;
+      holoRing2.rotation.y = -timeSec * 0.4;
+      holoRing2.rotation.z = Math.cos(timeSec * 0.3) * 0.25;
+
+      for (let i = 0; i < animatedLights.length; i++) {
+        const al = animatedLights[i];
+        al.light.intensity = al.base + Math.sin(timeSec * 2.5 + al.phase) * 2.2;
+      }
+    },
     dispose() {
       scene.remove(root);
       scene.background = null;
