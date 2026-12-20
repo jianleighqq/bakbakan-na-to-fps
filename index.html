@@ -10,13 +10,33 @@
     <!-- Fullscreen WebGL2 render target -->
     <canvas id="game-canvas"></canvas>
 
-    <!-- In-game HUD overlay (visible in PLAYING state) -->
+    <!-- In-game HUD overlay (top-left corner) -->
     <div id="hud-overlay" class="hud-overlay hidden" aria-live="polite">
       <div class="hud-badge">
         <span id="hud-weapon-dot" class="hud-weapon-dot"></span>
         <span id="hud-weapon-label">Playing with: —</span>
       </div>
-      <div class="hud-hint">Press <kbd>ESC</kbd> to return to menu</div>
+      <div class="hud-hint">
+        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>F3</kbd> Debug
+      </div>
+    </div>
+
+    <!-- Debug overlay (top-right corner, toggled with F3) -->
+    <div id="debug-overlay" class="debug-overlay hidden">
+      <div id="debug-fps">FPS: 0</div>
+      <div id="debug-pos">POS: 0.00, 0.00, 0.00</div>
+    </div>
+
+    <!-- Pause overlay (shown when pointer lock is lost) -->
+    <div id="pause-overlay" class="pause-overlay hidden">
+      <div class="pause-card">
+        <span class="menu-eyebrow">Simulation Paused</span>
+        <h2 class="pause-title">Click to Resume</h2>
+        <p class="pause-subtitle">Click anywhere on screen to re-lock mouse and continue.</p>
+        <button type="button" id="pause-menu-btn" class="pause-menu-btn">
+          Return to Weapon Menu
+        </button>
+      </div>
     </div>
 
     <!-- Weapon Select menu overlay (visible in MENU state) -->
