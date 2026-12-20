@@ -1,6 +1,11 @@
 node_modules/
 dist/
 .env
-.env.local
+.env.*
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
 *.log
+npm-debug.log*

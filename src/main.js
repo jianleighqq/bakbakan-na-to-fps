@@ -44,6 +44,31 @@ const pauseOverlay = document.getElementById('pause-overlay');
 const gameOverOverlay = document.getElementById('game-over-overlay');
 const settingsOverlay = document.getElementById('settings-overlay');
 
+function checkWebGLSupport() {
+  try {
+    const testCanvas = document.createElement('canvas');
+    const gl2 = window.WebGL2RenderingContext && testCanvas.getContext('webgl2');
+    if (gl2) return true;
+    const gl1 = testCanvas.getContext('webgl') || testCanvas.getContext('experimental-webgl');
+    return Boolean(gl1);
+  } catch {
+    return false;
+  }
+}
+
+if (!checkWebGLSupport()) {
+  menuOverlay.innerHTML = `
+    <div class="t-panel danger" style="max-width:520px;padding:32px;text-align:center;">
+      <h1 class="brand-title" style="font-size:1.5rem;margin-bottom:12px;">WebGL2 Not Supported</h1>
+      <p style="color:#cbd5e1;line-height:1.5;">
+        Your browser or graphics driver could not initialize a WebGL2 / WebGL context.
+        Please enable hardware acceleration or try a modern desktop browser (Chrome, Edge, Firefox).
+      </p>
+    </div>
+  `;
+  throw new Error('WebGL2/WebGL context is not available.');
+}
+
 let weaponPreviewMap = new Map();
 
 const audioManager = createAudioManager();

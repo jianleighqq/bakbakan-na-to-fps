@@ -13,6 +13,8 @@
 
 export const KNIFE_SPEED_MULTIPLIER = 1.3;
 
+const BASE_URL = import.meta.env.BASE_URL || '/';
+
 export const PRIMARY_WEAPONS = [
   {
     id: 'assault-rifle',
@@ -32,7 +34,7 @@ export const PRIMARY_WEAPONS = [
     moveSpeedMultiplier: 1.0,
     color: '#f59e0b',
     model: {
-      path: '/models/weapons/tactical_carbine.glb',
+      path: `${BASE_URL}models/weapons/tactical_carbine.glb`,
       targetLength: 0.72,
       scale: 1.0,
       positionOffset: [0, -0.02, -0.05],
@@ -60,7 +62,7 @@ export const PRIMARY_WEAPONS = [
     moveSpeedMultiplier: 0.98,
     color: '#ef4444',
     model: {
-      path: '/models/weapons/shotgun.glb',
+      path: `${BASE_URL}models/weapons/shotgun.glb`,
       targetLength: 0.68,
       scale: 1.0,
       positionOffset: [0, -0.01, -0.08],
@@ -88,7 +90,7 @@ export const PRIMARY_WEAPONS = [
     moveSpeedMultiplier: 0.9,
     color: '#a855f7',
     model: {
-      path: '/models/weapons/sniper_rifle.glb',
+      path: `${BASE_URL}models/weapons/sniper_rifle.glb`,
       targetLength: 1.05,
       scale: 1.0,
       positionOffset: [0, -0.02, -0.14],
@@ -118,7 +120,7 @@ export const PISTOL_WEAPON = {
   moveSpeedMultiplier: 1.02,
   color: '#38bdf8',
   model: {
-    path: '/models/weapons/pistol.glb',
+    path: `${BASE_URL}models/weapons/pistol.glb`,
     targetLength: 0.26,
     scale: 1.0,
     positionOffset: [0, -0.01, -0.02],
@@ -147,7 +149,7 @@ export const KNIFE_WEAPON = {
   moveSpeedMultiplier: KNIFE_SPEED_MULTIPLIER,
   color: '#22d3ee',
   model: {
-    path: '/models/weapons/karambit.glb',
+    path: `${BASE_URL}models/weapons/karambit.glb`,
     targetLength: 0.24,
     scale: 1.0,
     positionOffset: [0, -0.02, -0.02],
