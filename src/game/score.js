@@ -38,6 +38,7 @@ function saveBestRecords(highScore, bestWave) {
 export function createScoreSystem() {
   let score = 0;
   let highScore = 0;
+  let previousHighScore = 0;
   let bestWave = 0;
   let isNewHighScore = false;
 
@@ -57,6 +58,7 @@ export function createScoreSystem() {
   function reset() {
     const saved = loadBestRecords();
     highScore = saved.highScore;
+    previousHighScore = saved.highScore;
     bestWave = saved.bestWave;
     isNewHighScore = false;
 
@@ -161,7 +163,8 @@ export function createScoreSystem() {
 
     getStats() {
       const accuracy = shotsFired > 0 ? Math.round((shotsHit / shotsFired) * 100) : 0;
-      let mostKillsWeapon = 'None';
+      const headshotRatio = kills > 0 ? Math.round((headshots / kills) * 100) : 0;
+      let mostKillsWeapon = '--';
       let topCount = 0;
       for (const [wName, cnt] of Object.entries(killsByWeapon)) {
         if (cnt > topCount) {
@@ -172,10 +175,12 @@ export function createScoreSystem() {
       return {
         score,
         highScore,
+        previousHighScore,
         bestWave: Math.max(bestWave, highestWave),
         isNewHighScore,
         kills,
         headshots,
+        headshotRatio,
         knifeKills,
         mostKillsWeapon,
         shotsFired,

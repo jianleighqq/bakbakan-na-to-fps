@@ -4,6 +4,7 @@ import '@fontsource/orbitron/800.css';
 import '@fontsource/rajdhani/500.css';
 import '@fontsource/rajdhani/600.css';
 import '@fontsource/rajdhani/700.css';
+import './ui/terminal.css';
 import { KNIFE_WEAPON, PISTOL_WEAPON, PRIMARY_WEAPONS, WEAPONS, buildLoadout } from './weapons.js';
 import { preloadWeaponModels } from './assets/modelLoader.js';
 import { renderWeaponPreviews } from './assets/modelPreview.js';
@@ -11,6 +12,7 @@ import { createWeaponSelectUI } from './ui/weaponSelect.js';
 import { createHudUI } from './ui/hud.js';
 import { createDamageFeedbackUI } from './ui/damageFeedback.js';
 import { createGameOverUI } from './ui/gameOver.js';
+import { createPauseUI } from './ui/pauseMenu.js';
 import { createSettingsUI } from './ui/settings.js';
 import { createInputManager } from './input.js';
 import { createArena } from './arena.js';
@@ -39,10 +41,10 @@ const debugTunerEl = document.getElementById('debug-tuner');
 const canvas = document.getElementById('game-canvas');
 const menuOverlay = document.getElementById('weapon-select-overlay');
 const pauseOverlay = document.getElementById('pause-overlay');
-const pauseMenuBtn = document.getElementById('pause-menu-btn');
-const pauseSettingsBtn = document.getElementById('pause-settings-btn');
 const gameOverOverlay = document.getElementById('game-over-overlay');
 const settingsOverlay = document.getElementById('settings-overlay');
+
+let weaponPreviewMap = new Map();
 
 const audioManager = createAudioManager();
 const soundSystem = createSoundSystem(audioManager);
@@ -102,9 +104,9 @@ gameState.onStateChange((from, to) => {
     if (player) player.clearCrouch();
     if (input) input.resetState();
     audioManager.setPaused(true);
-    pauseOverlay.classList.remove('hidden');
+    pauseUI.show();
   } else if (from === GAME_STATES.PAUSED && isActiveGameplayState(to)) {
-    pauseOverlay.classList.add('hidden');
+    pauseUI.hide();
     settingsUI.close();
     if (input) input.resetState();
     audioManager.setPaused(false);
@@ -120,7 +122,7 @@ gameState.onStateChange((from, to) => {
     }
     soundSystem.stopMusic();
     soundSystem.playGameOver();
-    pauseOverlay.classList.add('hidden');
+    pauseUI.hide();
     settingsUI.close();
     hudUI.hide();
     scoreSystem.commitBestRecords();
@@ -629,7 +631,7 @@ function startGame(weapon) {
 
   input.resetState();
   weaponSelectUI.hide();
-  pauseOverlay.classList.add('hidden');
+  pauseUI.hide();
   hudUI.show(loadout);
   hudUI.setDebugVisible(debugVisible);
 
@@ -664,7 +666,7 @@ function returnToMenu() {
   gameOverUI.hide();
   settingsUI.close();
   hudUI.hide();
-  pauseOverlay.classList.add('hidden');
+  pauseUI.hide();
   weaponSelectUI.show();
 }
 
@@ -698,35 +700,37 @@ const weaponSelectUI = createWeaponSelectUI({
 preloadWeaponModels(WEAPONS, (progress, loaded, total) => {
   weaponSelectUI.setLoadingProgress(progress, loaded, total);
 }).then(() => {
-  const previews = renderWeaponPreviews(WEAPONS);
-  weaponSelectUI.setPreviewImages(previews);
+  weaponPreviewMap = renderWeaponPreviews(WEAPONS);
+  weaponSelectUI.setPreviewImages(weaponPreviewMap);
 });
 
 const gameOverUI = createGameOverUI({
   container: gameOverOverlay,
+  getWeaponPreviewUrl: (id) => weaponPreviewMap.get(id),
   onPlayAgain: () => startGame(gameState.getSelectedWeapon()),
   onMainMenu: returnToMenu,
+  onUiClick: () => {
+    audioManager.resume();
+    soundSystem.playUiClick();
+  },
+  onUiHover: () => soundSystem.playUiHover(),
 });
 
-// Pause overlay click-to-resume & buttons
-pauseOverlay.addEventListener('click', (event) => {
-  if (event.target === pauseMenuBtn || event.target === pauseSettingsBtn) return;
-  if (settingsUI.isOpen()) return;
-  if (gameState.is(GAME_STATES.PAUSED) && input) {
-    input.requestPointerLock();
-  }
-});
-
-pauseSettingsBtn.addEventListener('click', (event) => {
-  event.stopPropagation();
-  soundSystem.playUiClick();
-  settingsUI.open();
-});
-
-pauseMenuBtn.addEventListener('click', (event) => {
-  event.stopPropagation();
-  soundSystem.playUiClick();
-  returnToMenu();
+const pauseUI = createPauseUI({
+  container: pauseOverlay,
+  isSettingsOpen: () => settingsUI.isOpen(),
+  onResumeRequest: () => {
+    if (gameState.is(GAME_STATES.PAUSED) && input) {
+      input.requestPointerLock();
+    }
+  },
+  onOpenSettings: () => settingsUI.open(),
+  onReturnToMenu: returnToMenu,
+  onUiClick: () => {
+    audioManager.resume();
+    soundSystem.playUiClick();
+  },
+  onUiHover: () => soundSystem.playUiHover(),
 });
 
 // Fallback Escape pause & Dev F4 Model Tuner (when F3 debug overlay is on)
