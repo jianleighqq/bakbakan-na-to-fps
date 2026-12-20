@@ -291,7 +291,7 @@ Licensed under the **MIT License** — see [`LICENSE`](LICENSE) (covers both the
 
 ## Author
 
-- **Name**: `TODO: fill in` (Jian Leigh L. Brigondo)
-- **Student ID**: `TODO: fill in`
-- **Course & Section**: `TODO: fill in`
+- **Name**: Jian Leigh L. Brigondo
+- **Student ID**: 2024-0414
+- **Course & Section**: BSIT - CCC181 - IT3N
 - **Date**: `TODO: fill in`
