@@ -55,9 +55,23 @@ export function createHudUI() {
   const ammoHudEl = document.getElementById('ammo-hud');
   const ammoCurrentEl = document.getElementById('ammo-current');
   const ammoMaxEl = document.getElementById('ammo-max');
+  const ammoSepEl = ammoHudEl.querySelector('.ammo-sep');
   const ammoWeaponEl = document.getElementById('ammo-weapon-name');
   const reloadBoxEl = document.getElementById('reload-indicator');
   const reloadBarEl = document.getElementById('reload-progress-fill');
+
+  const slotBarEl = document.getElementById('weapon-slot-bar');
+  const switchPopupEl = document.getElementById('weapon-switch-popup');
+  const slotBoxes = [
+    slotBarEl.querySelector('[data-slot="1"]'),
+    slotBarEl.querySelector('[data-slot="2"]'),
+    slotBarEl.querySelector('[data-slot="3"]'),
+  ];
+  const slotNames = [
+    document.getElementById('slot-name-1'),
+    document.getElementById('slot-name-2'),
+    document.getElementById('slot-name-3'),
+  ];
 
   const debugOverlay = document.getElementById('debug-overlay');
   const debugFpsEl = document.getElementById('debug-fps');
@@ -71,6 +85,7 @@ export function createHudUI() {
   let bannerTimer = 0;
   let toastTimer = 0;
   let perfToastTimer = 0;
+  let switchPopupTimer = 0;
 
   function applySettingsToHud(s) {
     const col = s.crosshairColor;
@@ -94,6 +109,8 @@ export function createHudUI() {
     ammo: -1,
     maxAmmo: -1,
     reloadPct: -1,
+    activeSlot: -1,
+    weaponId: '',
   };
 
   // Kill feed entries (capped at KILL_FEED_MAX)
@@ -189,31 +206,53 @@ export function createHudUI() {
   }
 
   return {
-    show(weapon) {
-      hudWeaponLabel.textContent = `Playing with: ${weapon.name}`;
-      hudWeaponDot.style.background = weapon.color;
-      hudWeaponDot.style.boxShadow = `0 0 10px ${weapon.color}`;
+    show(loadout) {
+      const primary = Array.isArray(loadout) ? loadout[0] : loadout;
+      if (Array.isArray(loadout)) {
+        for (let i = 0; i < 3; i++) {
+          if (loadout[i]) {
+            slotNames[i].textContent = loadout[i].id === 'knife' ? 'Knife' : loadout[i].name;
+            slotBoxes[i].style.setProperty('--slot-color', loadout[i].color);
+          }
+        }
+      }
 
-      ammoWeaponEl.textContent = weapon.name;
-      ammoWeaponEl.style.color = weapon.color;
-      reloadBarEl.style.background = weapon.color;
+      hudWeaponLabel.textContent = `Playing with: ${primary.name}`;
+      hudWeaponDot.style.background = primary.color;
+      hudWeaponDot.style.boxShadow = `0 0 10px ${primary.color}`;
+
+      ammoWeaponEl.textContent = primary.name;
+      ammoWeaponEl.style.color = primary.color;
+      reloadBarEl.style.background = primary.color;
 
       hudOverlay.classList.remove('hidden');
       waveHudEl.classList.remove('hidden');
       scoreHudEl.classList.remove('hidden');
       killFeedEl.classList.remove('hidden');
       minimapWrapEl.classList.remove('hidden');
+      slotBarEl.classList.remove('hidden');
       ammoHudEl.classList.remove('hidden');
       crosshairEl.classList.remove('hidden');
       scopeOverlay.classList.add('hidden');
       hitMarkerEl.classList.add('hidden');
       waveBannerEl.classList.add('hidden');
       pickupToastEl.classList.add('hidden');
+      switchPopupEl.classList.add('hidden');
       fpsCounterEl.classList.toggle('hidden', !settingsStore.get().showFps);
 
       clearFloatingNumbers();
       clearKillFeed();
-      for (const k of Object.keys(last)) last[k] = -1;
+      last.hp = -1;
+      last.wave = -1;
+      last.enemiesLeft = -1;
+      last.score = -1;
+      last.combo = -1;
+      last.kills = -1;
+      last.ammo = -1;
+      last.maxAmmo = -1;
+      last.reloadPct = -1;
+      last.activeSlot = -1;
+      last.weaponId = '';
     },
 
     hide() {
@@ -222,6 +261,8 @@ export function createHudUI() {
       scoreHudEl.classList.add('hidden');
       killFeedEl.classList.add('hidden');
       minimapWrapEl.classList.add('hidden');
+      slotBarEl.classList.add('hidden');
+      switchPopupEl.classList.add('hidden');
       ammoHudEl.classList.add('hidden');
       crosshairEl.classList.add('hidden');
       scopeOverlay.classList.add('hidden');
@@ -257,6 +298,14 @@ export function createHudUI() {
       perfToastEl.textContent = text;
       perfToastEl.classList.remove('hidden');
       perfToastTimer = 4.0;
+    },
+
+    showWeaponSwitchPopup(weapon) {
+      switchPopupEl.textContent = weapon.name;
+      switchPopupEl.style.color = weapon.color;
+      switchPopupEl.style.opacity = '1';
+      switchPopupEl.classList.remove('hidden');
+      switchPopupTimer = 1.0;
     },
 
     addKillFeedEntry({ enemyName, color, isHeadshot }) {
@@ -365,6 +414,14 @@ export function createHudUI() {
           perfToastEl.classList.add('hidden');
         }
       }
+      if (switchPopupTimer > 0) {
+        switchPopupTimer -= dt;
+        if (switchPopupTimer <= 0) {
+          switchPopupEl.classList.add('hidden');
+        } else if (switchPopupTimer < 0.35) {
+          switchPopupEl.style.opacity = String(switchPopupTimer / 0.35);
+        }
+      }
 
       // Lightweight FPS counter (when Show FPS setting is enabled)
       const showFps = settingsStore.get().showFps;
@@ -388,13 +445,20 @@ export function createHudUI() {
       // 6. Minimap
       drawMinimap(player, enemyManager, arena);
 
-      // 7. Crosshair & sniper scope
+      // 7. Crosshair & sniper scope (hide dynamic ticks for melee)
+      const equipped = weaponSystem.getEquippedWeapon();
+      const isMelee = equipped.type === 'melee';
       const spread = weaponSystem.getCurrentSpread();
       const isScoped = weaponSystem.isScoped();
       crosshairEl.classList.toggle('hidden', isScoped);
       scopeOverlay.classList.toggle('hidden', !isScoped);
 
-      if (!isScoped) {
+      crosshairTop.classList.toggle('hidden', isMelee);
+      crosshairBottom.classList.toggle('hidden', isMelee);
+      crosshairLeft.classList.toggle('hidden', isMelee);
+      crosshairRight.classList.toggle('hidden', isMelee);
+
+      if (!isScoped && !isMelee) {
         const gap = Math.max(5, Math.min(48, Math.round(5 + spread * 420)));
         crosshairTop.style.transform = `translate(-50%, ${-gap - 8}px)`;
         crosshairBottom.style.transform = `translate(-50%, ${gap}px)`;
@@ -437,20 +501,51 @@ export function createHudUI() {
         slot.el.style.opacity = String(1 - t);
       }
 
-      // 9. Ammo counter & reload bar
+      // 9. Weapon slot bar, ammo counter & reload bar
+      const activeSlot = weaponSystem.getActiveSlot();
+      if (activeSlot !== last.activeSlot) {
+        last.activeSlot = activeSlot;
+        for (let i = 0; i < 3; i++) {
+          slotBoxes[i].classList.toggle('active', i + 1 === activeSlot);
+        }
+      }
+
+      if (equipped.id !== last.weaponId) {
+        last.weaponId = equipped.id;
+        hudWeaponLabel.textContent = `Playing with: ${equipped.name}`;
+        hudWeaponDot.style.background = equipped.color;
+        hudWeaponDot.style.boxShadow = `0 0 10px ${equipped.color}`;
+        ammoWeaponEl.textContent = isMelee ? 'KNIFE' : equipped.name;
+        ammoWeaponEl.style.color = equipped.color;
+        reloadBarEl.style.background = equipped.color;
+      }
+
       const ammo = weaponSystem.getAmmo();
       const maxAmmo = weaponSystem.getMaxAmmo();
       const isReloading = weaponSystem.isReloading();
       const reloadPct = isReloading ? Math.round(weaponSystem.getReloadProgress() * 100) : 0;
 
-      if (ammo !== last.ammo) {
-        last.ammo = ammo;
-        ammoCurrentEl.textContent = String(ammo);
-        ammoCurrentEl.classList.toggle('low-ammo', ammo <= Math.ceil(maxAmmo * 0.25));
-      }
-      if (maxAmmo !== last.maxAmmo) {
-        last.maxAmmo = maxAmmo;
-        ammoMaxEl.textContent = String(maxAmmo);
+      if (isMelee) {
+        if (last.ammo !== -2) {
+          last.ammo = -2;
+          last.maxAmmo = -2;
+          ammoCurrentEl.textContent = '∞';
+          ammoCurrentEl.classList.remove('low-ammo');
+          ammoSepEl.classList.add('hidden');
+          ammoMaxEl.classList.add('hidden');
+        }
+      } else {
+        ammoSepEl.classList.remove('hidden');
+        ammoMaxEl.classList.remove('hidden');
+        if (ammo !== last.ammo) {
+          last.ammo = ammo;
+          ammoCurrentEl.textContent = String(ammo);
+          ammoCurrentEl.classList.toggle('low-ammo', ammo <= Math.ceil(maxAmmo * 0.25));
+        }
+        if (maxAmmo !== last.maxAmmo) {
+          last.maxAmmo = maxAmmo;
+          ammoMaxEl.textContent = String(maxAmmo);
+        }
       }
 
       reloadBoxEl.classList.toggle('hidden', !isReloading);
@@ -467,7 +562,7 @@ export function createHudUI() {
         debugFpsEl.textContent = `FPS: ${fps}`;
         debugPosEl.textContent = `POS: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
         debugWeaponEl.textContent =
-          `AMMO: ${ammo}/${maxAmmo} | SPREAD: ${spread.toFixed(3)} | ${weaponSystem.getFireState()}`;
+          `SLOT: ${activeSlot} (${equipped.name}) | SWITCH: ${weaponSystem.getSwitchState()} | KNIFE: ${weaponSystem.getKnifeState()}`;
         const count = enemyManager ? enemyManager.getActiveCount() : 0;
         debugEnemiesEl.textContent = `ENEMIES: ${count} | HP: ${hp}/${player.getMaxHealth()}`;
         const pCount = particleSystem ? particleSystem.getActiveCount() : 0;

@@ -54,6 +54,10 @@ export function createSettingsUI({ container, onClose, onUiClick, onUiHover }) {
             <input type="checkbox" id="set-invert-y" />
             <span>Invert Y-Axis</span>
           </label>
+          <label class="setting-check">
+            <input type="checkbox" id="set-scroll-switch" />
+            <span>Mouse Wheel Switches Weapons</span>
+          </label>
         </section>
 
         <!-- Graphics & HUD -->
@@ -130,6 +134,7 @@ export function createSettingsUI({ container, onClose, onUiClick, onUiHover }) {
   const elAds = container.querySelector('#set-ads');
   const elFov = container.querySelector('#set-fov');
   const elInvertY = container.querySelector('#set-invert-y');
+  const elScrollSwitch = container.querySelector('#set-scroll-switch');
   const elPreset = container.querySelector('#set-preset');
   const elParticles = container.querySelector('#set-particles');
   const elShake = container.querySelector('#set-shake');
@@ -169,6 +174,7 @@ export function createSettingsUI({ container, onClose, onUiClick, onUiHover }) {
     valFov.textContent = `${Math.round(s.fov)}°`;
 
     elInvertY.checked = s.invertY;
+    elScrollSwitch.checked = s.scrollSwitchWeapons;
     elPreset.value = s.qualityPreset;
     elParticles.value = s.particleDensity;
     elShake.value = s.screenShake;
@@ -189,6 +195,9 @@ export function createSettingsUI({ container, onClose, onUiClick, onUiHover }) {
   elAds.addEventListener('input', () => settingsStore.set({ adsSensitivity: Number(elAds.value) }));
   elFov.addEventListener('input', () => settingsStore.set({ fov: Number(elFov.value) }));
   elInvertY.addEventListener('change', () => settingsStore.set({ invertY: elInvertY.checked }));
+  elScrollSwitch.addEventListener('change', () =>
+    settingsStore.set({ scrollSwitchWeapons: elScrollSwitch.checked })
+  );
   elShake.addEventListener('change', () => settingsStore.set({ screenShake: elShake.value }));
   elCrosshair.addEventListener('change', () => settingsStore.set({ crosshairColor: elCrosshair.value }));
   elFps.addEventListener('change', () => settingsStore.set({ showFps: elFps.checked }));

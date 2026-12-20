@@ -36,7 +36,7 @@
         <span id="hud-weapon-label">Playing with: —</span>
       </div>
       <div class="hud-hint">
-        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS &nbsp;|&nbsp; <kbd>F3</kbd> Debug
+        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>Q/E</kbd> <kbd>1-3</kbd> Switch &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS/Stab &nbsp;|&nbsp; <kbd>F3</kbd> Debug
       </div>
     </div>
 
@@ -95,6 +95,25 @@
       </div>
     </div>
 
+    <!-- Bottom-center Weapon Slot Bar & Switch Popup -->
+    <div id="weapon-switch-popup" class="weapon-switch-popup hidden" aria-hidden="true"></div>
+    <div id="weapon-slot-bar" class="weapon-slot-bar hidden" aria-label="Weapon Slots">
+      <span class="slot-cycle-hint"><kbd>Q</kbd></span>
+      <div class="slot-box" data-slot="1">
+        <span class="slot-num">1</span>
+        <span id="slot-name-1" class="slot-name">Primary</span>
+      </div>
+      <div class="slot-box" data-slot="2">
+        <span class="slot-num">2</span>
+        <span id="slot-name-2" class="slot-name">Pistol</span>
+      </div>
+      <div class="slot-box" data-slot="3">
+        <span class="slot-num">3</span>
+        <span id="slot-name-3" class="slot-name">Knife</span>
+      </div>
+      <span class="slot-cycle-hint"><kbd>E</kbd></span>
+    </div>
+
     <!-- Bottom-right ammo & reload HUD -->
     <div id="ammo-hud" class="ammo-hud hidden" aria-live="polite">
       <div id="reload-indicator" class="reload-indicator hidden">
@@ -132,7 +151,9 @@
       <div class="pause-card">
         <span class="menu-eyebrow">Simulation Paused</span>
         <h2 class="pause-title">Click to Resume</h2>
-        <p class="pause-subtitle">Click anywhere on screen to re-lock mouse and continue.</p>
+        <p class="pause-subtitle">
+          Click anywhere to re-lock mouse. <kbd>Q/E</kbd> or <kbd>1-3</kbd> Switch &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS/Stab
+        </p>
         <div class="pause-actions">
           <button type="button" id="pause-settings-btn" class="pause-menu-btn">
             Settings

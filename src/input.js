@@ -1,8 +1,10 @@
+import { settingsStore } from './settings/settingsStore.js';
+
 /**
  * Input & Pointer Lock Manager
  *
- * Tracks keyboard state (WASD, Arrow keys, Space, Shift, R) and mouse
- * movement/buttons while the pointer is locked to the game canvas.
+ * Tracks keyboard state (WASD, Arrow keys, Space, Shift, R, Q, E, 1-3)
+ * and mouse movement/buttons/wheel while pointer is locked.
  */
 export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggleDebug } = {}) {
   const keys = new Set();
@@ -12,10 +14,14 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
   let primaryFireHeld = false;
   let primaryFirePressed = false;
   let adsHeld = false;
+  let secondaryFirePressed = false;
   let reloadPressed = false;
   let spawnOnePressed = false;
   let spawnGroupPressed = false;
   let toggleNavDebugPressed = false;
+  let prevSlotPressed = false;
+  let nextSlotPressed = false;
+  let directSlotPressed = 0;
 
   function clearAllInputs() {
     keys.clear();
@@ -24,10 +30,14 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
     primaryFireHeld = false;
     primaryFirePressed = false;
     adsHeld = false;
+    secondaryFirePressed = false;
     reloadPressed = false;
     spawnOnePressed = false;
     spawnGroupPressed = false;
     toggleNavDebugPressed = false;
+    prevSlotPressed = false;
+    nextSlotPressed = false;
+    directSlotPressed = 0;
   }
 
   function onKeyDown(event) {
@@ -39,14 +49,16 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       return;
     }
 
-    if (event.code === 'KeyR' && !event.repeat) {
-      reloadPressed = true;
-    } else if (event.code === 'KeyT' && !event.repeat) {
-      spawnOnePressed = true;
-    } else if (event.code === 'KeyY' && !event.repeat) {
-      spawnGroupPressed = true;
-    } else if (event.code === 'KeyN' && !event.repeat) {
-      toggleNavDebugPressed = true;
+    if (!event.repeat) {
+      if (event.code === 'KeyR') reloadPressed = true;
+      else if (event.code === 'KeyT') spawnOnePressed = true;
+      else if (event.code === 'KeyY') spawnGroupPressed = true;
+      else if (event.code === 'KeyN') toggleNavDebugPressed = true;
+      else if (event.code === 'KeyQ') prevSlotPressed = true;
+      else if (event.code === 'KeyE') nextSlotPressed = true;
+      else if (event.code === 'Digit1') directSlotPressed = 1;
+      else if (event.code === 'Digit2') directSlotPressed = 2;
+      else if (event.code === 'Digit3') directSlotPressed = 3;
     }
 
     keys.add(event.code);
@@ -70,8 +82,18 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       }
       primaryFireHeld = true;
     } else if (event.button === 2) {
+      if (!adsHeld) {
+        secondaryFirePressed = true;
+      }
       adsHeld = true;
     }
+  }
+
+  function onWheel(event) {
+    if (document.pointerLockElement !== canvas) return;
+    if (!settingsStore.get().scrollSwitchWeapons) return;
+    if (event.deltaY > 0) nextSlotPressed = true;
+    else if (event.deltaY < 0) prevSlotPressed = true;
   }
 
   function onMouseUp(event) {
@@ -106,6 +128,7 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
   document.addEventListener('mousemove', onMouseMove);
   document.addEventListener('mousedown', onMouseDown);
   document.addEventListener('mouseup', onMouseUp);
+  window.addEventListener('wheel', onWheel, { passive: true });
   canvas.addEventListener('contextmenu', onContextMenu);
   document.addEventListener('pointerlockchange', onPointerLockChange);
 
@@ -205,6 +228,30 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       return pressed;
     },
 
+    consumeSecondaryFirePressed() {
+      const pressed = secondaryFirePressed;
+      secondaryFirePressed = false;
+      return pressed;
+    },
+
+    consumePrevSlotPressed() {
+      const pressed = prevSlotPressed;
+      prevSlotPressed = false;
+      return pressed;
+    },
+
+    consumeNextSlotPressed() {
+      const pressed = nextSlotPressed;
+      nextSlotPressed = false;
+      return pressed;
+    },
+
+    consumeDirectSlotPressed() {
+      const slot = directSlotPressed;
+      directSlotPressed = 0;
+      return slot;
+    },
+
     dispose() {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
@@ -212,6 +259,7 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
       document.removeEventListener('mousemove', onMouseMove);
       document.removeEventListener('mousedown', onMouseDown);
       document.removeEventListener('mouseup', onMouseUp);
+      window.removeEventListener('wheel', onWheel);
       canvas.removeEventListener('contextmenu', onContextMenu);
       document.removeEventListener('pointerlockchange', onPointerLockChange);
     },

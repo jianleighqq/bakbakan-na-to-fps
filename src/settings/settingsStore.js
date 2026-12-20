@@ -16,6 +16,7 @@ export const DEFAULT_SETTINGS = {
   adsSensitivity: 0.55,
   fov: 75,
   invertY: false,
+  scrollSwitchWeapons: true,
   showFps: false,
   screenShake: 'normal', // 'off' | 'low' | 'normal' | 'high'
   postProcessing: true,
@@ -63,6 +64,10 @@ function sanitizeSettings(raw) {
     adsSensitivity: clampNum(raw.adsSensitivity, 0.15, 1.0, DEFAULT_SETTINGS.adsSensitivity),
     fov: clampNum(raw.fov, 60, 110, DEFAULT_SETTINGS.fov),
     invertY: typeof raw.invertY === 'boolean' ? raw.invertY : DEFAULT_SETTINGS.invertY,
+    scrollSwitchWeapons:
+      typeof raw.scrollSwitchWeapons === 'boolean'
+        ? raw.scrollSwitchWeapons
+        : DEFAULT_SETTINGS.scrollSwitchWeapons,
     showFps: typeof raw.showFps === 'boolean' ? raw.showFps : DEFAULT_SETTINGS.showFps,
     screenShake: oneOf(raw.screenShake, ['off', 'low', 'normal', 'high'], DEFAULT_SETTINGS.screenShake),
     postProcessing: typeof raw.postProcessing === 'boolean' ? raw.postProcessing : DEFAULT_SETTINGS.postProcessing,

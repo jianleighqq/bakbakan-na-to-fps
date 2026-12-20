@@ -78,9 +78,16 @@ export function createWeaponSelectUI({
   container.innerHTML = `
     <div class="menu-container">
       <header class="menu-header">
-        <span class="menu-eyebrow">Loadout Terminal // Step 1</span>
+        <span class="menu-eyebrow">Loadout Terminal</span>
         <h1 class="menu-title">BakbakanNaTo FPS</h1>
-        <p class="menu-subtitle">Choose your primary weapon and deploy to the arena.</p>
+        <p class="menu-subtitle">
+          Choose your primary weapon (Slot 1). <strong>Pistol (Slot 2)</strong> and <strong>Knife (Slot 3)</strong> are always in your loadout.
+        </p>
+        <p class="menu-controls-note">
+          <code>Q / E</code> Prev / Next Weapon &nbsp;|&nbsp;
+          <code>1 / 2 / 3</code> Primary / Pistol / Knife &nbsp;|&nbsp;
+          <code>RMB</code> ADS (Guns) or Heavy Stab (Knife)
+        </p>
       </header>
 
       <div class="weapon-grid" role="radiogroup" aria-label="Select Weapon"></div>

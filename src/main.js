@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WEAPONS } from './weapons.js';
+import { PRIMARY_WEAPONS, buildLoadout } from './weapons.js';
 import { createWeaponSelectUI } from './ui/weaponSelect.js';
 import { createHudUI } from './ui/hud.js';
 import { createDamageFeedbackUI } from './ui/damageFeedback.js';
@@ -22,7 +22,7 @@ import { createSoundSystem } from './audio/sounds.js';
 import { createParticleSystem } from './fx/particles.js';
 import { createPostProcessing } from './fx/postProcessing.js';
 
-const gameState = createGameState(WEAPONS[0]);
+const gameState = createGameState(PRIMARY_WEAPONS[0]);
 let debugVisible = false;
 let stateBeforePause = GAME_STATES.PLAYING;
 
@@ -378,6 +378,7 @@ function animate() {
     player.update(dt, input, currentArena, {
       isAds: currentWeaponSystem.isAds(),
       isScoped: currentWeaponSystem.isScoped(),
+      moveSpeedMultiplier: currentWeaponSystem.getMoveSpeedMultiplier(),
     });
 
     audioManager.updateListener(camera);
@@ -461,10 +462,11 @@ function startGame(weapon) {
     navGrid: currentNavGrid,
   });
 
+  const loadout = buildLoadout(weapon);
   const aspect = window.innerWidth / window.innerHeight;
-  currentViewmodel = createViewmodel(weapon, aspect);
+  currentViewmodel = createViewmodel(loadout, aspect);
   currentWeaponSystem = createWeaponSystem({
-    weapon,
+    loadout,
     scene,
     camera,
     player,
@@ -485,6 +487,17 @@ function startGame(weapon) {
 
   // Wire audio & particle effects to game events
   sessionUnsubs.push(
+    currentWeaponSystem.on('weaponSwitch', ({ weapon: newWeapon }) => {
+      soundSystem.playWeaponSwitch(newWeapon);
+      hudUI.showWeaponSwitchPopup(newWeapon);
+    }),
+    currentWeaponSystem.on('meleeSwing', ({ isHeavy }) => {
+      soundSystem.playKnifeSwing(isHeavy);
+    }),
+    currentWeaponSystem.on('meleeWallHit', ({ point, normal, weapon: w }) => {
+      soundSystem.playKnifeHitWall(point);
+      currentParticles.emitSurfaceImpact(point, normal, w.color);
+    }),
     currentWeaponSystem.on('shoot', ({ weapon: w, hitEnemy, muzzleWorld, direction }) => {
       scoreSystem.recordShotFired();
       if (hitEnemy) scoreSystem.recordShotHit();
@@ -505,7 +518,11 @@ function startGame(weapon) {
       if (hit.isEnemy) {
         hudUI.triggerHitMarker({ isHeadshot: hit.isHeadshot, killed: hit.killed });
         hudUI.spawnDamageNumber(hit.point, hit.damage, hit.isHeadshot);
-        soundSystem.playEnemyHit(hit.point, hit.isHeadshot);
+        if (hit.weapon.type === 'melee') {
+          soundSystem.playKnifeHitFlesh(hit.point, hit.isHeadshot);
+        } else {
+          soundSystem.playEnemyHit(hit.point, hit.isHeadshot);
+        }
         currentParticles.emitBloodBurst(hit.point, '#ef4444', hit.isHeadshot ? 16 : 10);
       } else {
         currentParticles.emitSurfaceImpact(hit.point, hit.normal, hit.weapon.color);
@@ -528,6 +545,8 @@ function startGame(weapon) {
       scoreSystem.recordKill({
         baseScore: enemy.type.scoreValue,
         isHeadshot,
+        weaponName: enemy.lastHitWeaponName || 'Unknown',
+        isMelee: Boolean(enemy.lastHitIsMelee),
       });
       hudUI.addKillFeedEntry({
         enemyName: enemy.type.name,
@@ -589,7 +608,7 @@ function startGame(weapon) {
   input.resetState();
   weaponSelectUI.hide();
   pauseOverlay.classList.add('hidden');
-  hudUI.show(weapon);
+  hudUI.show(loadout);
   hudUI.setDebugVisible(debugVisible);
 
   gameState.setState(GAME_STATES.COUNTDOWN);
@@ -638,7 +657,7 @@ const settingsUI = createSettingsUI({
 
 const weaponSelectUI = createWeaponSelectUI({
   container: menuOverlay,
-  weapons: WEAPONS,
+  weapons: PRIMARY_WEAPONS,
   initialWeaponId: gameState.getSelectedWeapon().id,
   onStart: startGame,
   onOpenSettings: () => settingsUI.open(),

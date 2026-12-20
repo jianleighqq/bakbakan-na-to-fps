@@ -49,9 +49,13 @@ export function createGameOverUI({ container, onPlayAgain, onMainMenu }) {
               <span class="gameover-stat-label">Survival Time</span>
               <span class="gameover-stat-val">${formatTime(stats.survivalTime)}</span>
             </div>
-            <div class="gameover-stat" style="grid-column: span 2;">
-              <span class="gameover-stat-label">Weapon Used</span>
-              <span class="gameover-stat-val" style="color: ${weapon.color}">${weapon.name}</span>
+            <div class="gameover-stat">
+              <span class="gameover-stat-label">Primary Weapon</span>
+              <span class="gameover-stat-val" style="color: ${weapon.color}">${weapon.name} (Knife: ${stats.knifeKills})</span>
+            </div>
+            <div class="gameover-stat">
+              <span class="gameover-stat-label">Most Kills With</span>
+              <span class="gameover-stat-val">${stats.mostKillsWeapon}</span>
             </div>
           </div>
 

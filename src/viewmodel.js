@@ -1,21 +1,21 @@
 import * as THREE from 'three';
 
 /**
- * First-Person Weapon Viewmodel
+ * First-Person Multi-Weapon Viewmodel Manager
  *
- * Builds a procedural primitive model for the selected weapon and renders it
- * in an isolated viewmodel scene/camera pass (clearing only depth) so the
- * weapon never clips into arena walls or crates.
+ * Builds primitive 3D models for all 3 loadout slots (Primary, Pistol, Knife)
+ * once at game start inside an isolated depth-cleared viewmodel pass so
+ * weapons never clip into walls. Handles draw, holster, sway, walk/sprint
+ * bob, ADS, reload, gun recoil, and knife slash/stab animations.
  */
-export function createViewmodel(weapon, aspect) {
+export function createViewmodel(loadout, aspect) {
   const vmScene = new THREE.Scene();
   const vmCamera = new THREE.PerspectiveCamera(60, aspect, 0.05, 10);
 
-  // Dedicated lighting for the viewmodel pass
-  const hemiLight = new THREE.HemisphereLight('#bae6fd', '#0f172a', 1.1);
+  const hemiLight = new THREE.HemisphereLight('#bae6fd', '#0f172a', 1.15);
   vmScene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight('#f8fafc', 1.4);
+  const keyLight = new THREE.DirectionalLight('#f8fafc', 1.45);
   keyLight.position.set(1.5, 2.5, 2);
   vmScene.add(keyLight);
 
@@ -44,6 +44,13 @@ export function createViewmodel(weapon, aspect) {
       metalness: 0.75,
     })
   );
+  const bladeMetal = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#cbd5e1',
+      roughness: 0.22,
+      metalness: 0.9,
+    })
+  );
   const gripMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: '#0f172a',
@@ -51,119 +58,195 @@ export function createViewmodel(weapon, aspect) {
       metalness: 0.2,
     })
   );
-  const accentMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: weapon.color,
-      emissive: weapon.color,
-      emissiveIntensity: 0.75,
-      roughness: 0.25,
-    })
-  );
 
-  const weaponGroup = new THREE.Group();
-  let muzzleLocalOffset = new THREE.Vector3(0.24, -0.18, -0.75);
-
-  function addBox(w, h, d, x, y, z, mat, rx = 0) {
-    const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
-    mesh.position.set(x, y, z);
-    mesh.rotation.x = rx;
-    weaponGroup.add(mesh);
-    return mesh;
-  }
-
-  function addCyl(rTop, rBot, len, x, y, z, mat, rx = Math.PI / 2) {
-    const mesh = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(rTop, rBot, len, 12)),
-      mat
+  function buildWeaponGroup(weapon) {
+    const group = new THREE.Group();
+    const accentMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: weapon.color,
+        emissive: weapon.color,
+        emissiveIntensity: 0.75,
+        roughness: 0.25,
+      })
     );
-    mesh.position.set(x, y, z);
-    mesh.rotation.x = rx;
-    weaponGroup.add(mesh);
-    return mesh;
+
+    const muzzleLocalOffset = new THREE.Vector3(0.24, -0.18, -0.75);
+
+    function addBox(w, h, d, x, y, z, mat, rx = 0) {
+      const mesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), mat);
+      mesh.position.set(x, y, z);
+      mesh.rotation.x = rx;
+      group.add(mesh);
+      return mesh;
+    }
+
+    function addCyl(rTop, rBot, len, x, y, z, mat, rx = Math.PI / 2) {
+      const mesh = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(rTop, rBot, len, 12)),
+        mat
+      );
+      mesh.position.set(x, y, z);
+      mesh.rotation.x = rx;
+      group.add(mesh);
+      return mesh;
+    }
+
+    if (weapon.id === 'pistol') {
+      addBox(0.065, 0.065, 0.28, 0, 0.03, -0.04, gunmetal);
+      addBox(0.055, 0.04, 0.24, 0, -0.015, -0.02, darkMetal);
+      addBox(0.048, 0.14, 0.065, 0, -0.09, 0.05, gripMat, 0.22);
+      addCyl(0.014, 0.014, 0.08, 0, 0.03, -0.2, darkMetal);
+      addBox(0.016, 0.014, 0.18, 0, 0.068, -0.04, accentMat);
+      muzzleLocalOffset.set(0.22, -0.16, -0.62);
+    } else if (weapon.id === 'assault-rifle') {
+      addBox(0.075, 0.095, 0.42, 0, 0, -0.05, darkMetal);
+      addBox(0.06, 0.085, 0.22, 0, -0.01, 0.24, gripMat);
+      addBox(0.045, 0.13, 0.06, 0, -0.1, 0.07, gripMat, 0.2);
+      addBox(0.042, 0.16, 0.075, 0, -0.12, -0.08, gunmetal, -0.15);
+      addCyl(0.018, 0.018, 0.34, 0, 0.015, -0.4, gunmetal);
+      addBox(0.05, 0.025, 0.36, 0, 0.06, -0.06, gunmetal);
+      addBox(0.082, 0.022, 0.22, 0, 0.01, -0.08, accentMat);
+      muzzleLocalOffset.set(0.23, -0.17, -0.95);
+    } else if (weapon.id === 'shotgun') {
+      addBox(0.09, 0.1, 0.36, 0, 0, 0, darkMetal);
+      addBox(0.065, 0.09, 0.24, 0, -0.02, 0.27, gripMat);
+      addCyl(0.024, 0.024, 0.46, 0, 0.025, -0.38, gunmetal);
+      addCyl(0.02, 0.02, 0.38, 0, -0.022, -0.34, darkMetal);
+      addBox(0.075, 0.055, 0.16, 0, -0.025, -0.28, gripMat);
+      addBox(0.094, 0.02, 0.2, 0, 0.02, -0.02, accentMat);
+      muzzleLocalOffset.set(0.24, -0.17, -0.98);
+    } else if (weapon.id === 'sniper-rifle') {
+      addBox(0.07, 0.085, 0.44, 0, 0, 0.02, darkMetal);
+      addBox(0.055, 0.08, 0.26, 0, -0.01, 0.32, gripMat);
+      addBox(0.045, 0.12, 0.055, 0, -0.095, 0.12, gripMat, 0.18);
+      addCyl(0.016, 0.02, 0.62, 0, 0.015, -0.48, gunmetal);
+      addCyl(0.028, 0.028, 0.28, 0, 0.085, -0.04, darkMetal);
+      addCyl(0.034, 0.034, 0.06, 0, 0.085, -0.19, accentMat);
+      addBox(0.074, 0.018, 0.28, 0, 0.01, -0.04, accentMat);
+      muzzleLocalOffset.set(0.22, -0.17, -1.15);
+    } else {
+      // Combat Knife: handle, cross-guard, flattened metallic blade with glowing edge
+      addBox(0.034, 0.042, 0.14, 0, -0.02, 0.06, gripMat, 0.18); // Handle
+      addBox(0.075, 0.022, 0.022, 0, 0.015, -0.01, gunmetal); // Cross-guard
+      addBox(0.012, 0.048, 0.26, 0, 0.045, -0.15, bladeMetal, -0.08); // Blade
+      addBox(0.008, 0.01, 0.24, 0, 0.068, -0.15, accentMat, -0.08); // Glowing edge
+      muzzleLocalOffset.set(0.22, -0.16, -0.5);
+    }
+
+    const hipPos =
+      weapon.type === 'melee'
+        ? new THREE.Vector3(0.24, -0.22, -0.42)
+        : new THREE.Vector3(0.26, -0.24, -0.46);
+    const adsPos = new THREE.Vector3(0.0, -0.145, -0.36);
+
+    group.visible = false;
+    vmScene.add(group);
+
+    return {
+      weapon,
+      group,
+      muzzleLocalOffset,
+      hipPos,
+      adsPos,
+    };
   }
 
-  // Build distinct primitive geometry per weapon id
-  if (weapon.id === 'pistol') {
-    // Compact slide, angled grip, short barrel, glowing top sight
-    addBox(0.065, 0.065, 0.28, 0, 0.03, -0.04, gunmetal);
-    addBox(0.055, 0.04, 0.24, 0, -0.015, -0.02, darkMetal);
-    addBox(0.048, 0.14, 0.065, 0, -0.09, 0.05, gripMat, 0.22);
-    addCyl(0.014, 0.014, 0.08, 0, 0.03, -0.2, darkMetal);
-    addBox(0.016, 0.014, 0.18, 0, 0.068, -0.04, accentMat);
-    muzzleLocalOffset.set(0.22, -0.16, -0.62);
-  } else if (weapon.id === 'assault-rifle') {
-    // Receiver, stock, magazine, long barrel, top rail, glowing side core
-    addBox(0.075, 0.095, 0.42, 0, 0, -0.05, darkMetal);
-    addBox(0.06, 0.085, 0.22, 0, -0.01, 0.24, gripMat); // Stock
-    addBox(0.045, 0.13, 0.06, 0, -0.1, 0.07, gripMat, 0.2); // Grip
-    addBox(0.042, 0.16, 0.075, 0, -0.12, -0.08, gunmetal, -0.15); // Magazine
-    addCyl(0.018, 0.018, 0.34, 0, 0.015, -0.4, gunmetal); // Barrel
-    addBox(0.05, 0.025, 0.36, 0, 0.06, -0.06, gunmetal); // Top rail
-    addBox(0.082, 0.022, 0.22, 0, 0.01, -0.08, accentMat); // Accent strip
-    muzzleLocalOffset.set(0.23, -0.17, -0.95);
-  } else if (weapon.id === 'shotgun') {
-    // Heavy receiver, thick barrel, under-barrel pump tube, stock
-    addBox(0.09, 0.1, 0.36, 0, 0, 0, darkMetal);
-    addBox(0.065, 0.09, 0.24, 0, -0.02, 0.27, gripMat); // Stock
-    addCyl(0.024, 0.024, 0.46, 0, 0.025, -0.38, gunmetal); // Main barrel
-    addCyl(0.02, 0.02, 0.38, 0, -0.022, -0.34, darkMetal); // Tube mag
-    addBox(0.075, 0.055, 0.16, 0, -0.025, -0.28, gripMat); // Pump forend
-    addBox(0.094, 0.02, 0.2, 0, 0.02, -0.02, accentMat); // Red accent strip
-    muzzleLocalOffset.set(0.24, -0.17, -0.98);
-  } else {
-    // Sniper Rifle: long fluted barrel, scope cylinder, sleek receiver
-    addBox(0.07, 0.085, 0.44, 0, 0, 0.02, darkMetal);
-    addBox(0.055, 0.08, 0.26, 0, -0.01, 0.32, gripMat); // Stock
-    addBox(0.045, 0.12, 0.055, 0, -0.095, 0.12, gripMat, 0.18); // Grip
-    addCyl(0.016, 0.02, 0.62, 0, 0.015, -0.48, gunmetal); // Long barrel
-    addCyl(0.028, 0.028, 0.28, 0, 0.085, -0.04, darkMetal); // Scope body
-    addCyl(0.034, 0.034, 0.06, 0, 0.085, -0.19, accentMat); // Scope lens ring
-    addBox(0.074, 0.018, 0.28, 0, 0.01, -0.04, accentMat); // Purple accent
-    muzzleLocalOffset.set(0.22, -0.17, -1.15);
-  }
+  const slotEntries = loadout.map((w) => buildWeaponGroup(w));
+  let activeSlotIdx = 0;
+  slotEntries[0].group.visible = true;
 
-  // Base resting offset in viewmodel camera space (lower-right)
-  const hipPos = new THREE.Vector3(0.26, -0.24, -0.46);
-  const adsPos = new THREE.Vector3(0.0, -0.145, -0.36);
-
-  vmScene.add(weaponGroup);
-
-  // Animation state
+  // Shared animation state
   let drawElapsed = 0;
-  const drawDuration = 0.35;
+  let drawDuration = loadout[0].drawTime || 0.35;
+  let holsterActive = false;
+  let holsterElapsed = 0;
+  let holsterDuration = 0.15;
+
   let bobTime = 0;
   let recoilOffsetZ = 0;
   let recoilRotX = 0;
   let adsBlend = 0;
   let sprintBlend = 0;
 
+  // Knife swing state
+  let swingType = null; // 'slash-rtl' | 'slash-ltr' | 'stab'
+  let swingElapsed = 0;
+  let swingDuration = 0.35;
+
   return {
-    /**
-     * Trigger visual kickback when a shot is fired.
-     * @param {number} [strength=1]
-     */
+    setActiveSlot(slotIndex) {
+      activeSlotIdx = slotIndex;
+      for (let i = 0; i < slotEntries.length; i++) {
+        slotEntries[i].group.visible = i === activeSlotIdx;
+      }
+      holsterActive = false;
+      recoilOffsetZ = 0;
+      recoilRotX = 0;
+      adsBlend = 0;
+      swingType = null;
+    },
+
+    startHolster(duration = 0.15) {
+      holsterActive = true;
+      holsterElapsed = 0;
+      holsterDuration = Math.max(0.05, duration);
+      swingType = null;
+    },
+
+    startDraw(duration = 0.35) {
+      holsterActive = false;
+      drawElapsed = 0;
+      drawDuration = Math.max(0.05, duration);
+    },
+
     triggerRecoil(strength = 1) {
       recoilOffsetZ = Math.min(0.14, recoilOffsetZ + 0.055 * strength);
       recoilRotX = Math.min(0.26, recoilRotX + 0.11 * strength);
     },
 
-    /**
-     * Update viewmodel procedural animations.
-     */
-    update(dt, { speed = 0, isGrounded = true, isSprinting = false, isAds = false, isScoped = false, isReloading = false, reloadProgress = 0 }) {
+    triggerKnifeSwing(type, duration = 0.36) {
+      swingType = type;
+      swingElapsed = 0;
+      swingDuration = Math.max(0.1, duration);
+    },
+
+    update(
+      dt,
+      {
+        speed = 0,
+        isGrounded = true,
+        isSprinting = false,
+        isAds = false,
+        isScoped = false,
+        isReloading = false,
+        reloadProgress = 0,
+      }
+    ) {
+      const entry = slotEntries[activeSlotIdx];
+      const weaponGroup = entry.group;
       weaponGroup.visible = !isScoped;
 
-      // Draw animation on spawn
-      drawElapsed = Math.min(drawDuration, drawElapsed + dt);
-      const drawT = drawElapsed / drawDuration;
-      const drawEase = 1 - Math.pow(1 - drawT, 3);
-      const drawDrop = (1 - drawEase) * -0.28;
+      // Holster & draw vertical offsets
+      let switchDrop = 0;
+      let switchTilt = 0;
 
-      // Smoothly blend ADS and Sprint states
+      if (holsterActive) {
+        holsterElapsed = Math.min(holsterDuration, holsterElapsed + dt);
+        const t = holsterElapsed / holsterDuration;
+        const ease = t * t;
+        switchDrop = ease * -0.34;
+        switchTilt = ease * -0.45;
+      } else {
+        drawElapsed = Math.min(drawDuration, drawElapsed + dt);
+        const t = drawElapsed / drawDuration;
+        const ease = 1 - Math.pow(1 - t, 3);
+        switchDrop = (1 - ease) * -0.3;
+        switchTilt = (1 - ease) * -0.35;
+      }
+
       adsBlend += ((isAds ? 1 : 0) - adsBlend) * Math.min(1, dt * 14);
       sprintBlend += ((isSprinting ? 1 : 0) - sprintBlend) * Math.min(1, dt * 10);
 
-      // Idle sway & walk/sprint bob
       const isMoving = speed > 0.4 && isGrounded;
       const bobFreq = isSprinting ? 13 : isMoving ? 9 : 1.8;
       bobTime += dt * bobFreq;
@@ -173,12 +256,11 @@ export function createViewmodel(weapon, aspect) {
       const bobX = Math.cos(bobTime * 0.5) * bobAmp * swayScale;
       const bobY = Math.abs(Math.sin(bobTime)) * bobAmp * 0.9 * swayScale;
 
-      // Recover shot recoil
       const recoilDecay = Math.exp(-16 * dt);
       recoilOffsetZ *= recoilDecay;
       recoilRotX *= recoilDecay;
 
-      // Reload animation: dip down & tilt sideways
+      // Reload animation (guns)
       let reloadDipY = 0;
       let reloadRotX = 0;
       let reloadRotZ = 0;
@@ -189,26 +271,55 @@ export function createViewmodel(weapon, aspect) {
         reloadRotZ = 0.45 * wave;
       }
 
-      // Combine hip -> ADS position
-      weaponGroup.position.lerpVectors(hipPos, adsPos, adsBlend);
-      weaponGroup.position.x += bobX - sprintBlend * 0.05;
-      weaponGroup.position.y += bobY + drawDrop - sprintBlend * 0.07 + reloadDipY;
-      weaponGroup.position.z += recoilOffsetZ;
+      // Knife swing animations
+      let swingOffsetX = 0;
+      let swingOffsetY = 0;
+      let swingOffsetZ = 0;
+      let swingRotX = 0;
+      let swingRotY = 0;
+      let swingRotZ = 0;
 
-      // Combine rotations (sprint tilt, reload tilt, shot kick)
+      if (swingType) {
+        swingElapsed += dt;
+        const t = Math.min(1, swingElapsed / swingDuration);
+        const arc = Math.sin(t * Math.PI);
+        if (swingType === 'slash-rtl') {
+          swingOffsetX = (0.14 - t * 0.46) * arc;
+          swingOffsetY = (0.08 - t * 0.18) * arc;
+          swingOffsetZ = -0.14 * arc;
+          swingRotY = (0.6 - t * 1.4) * arc;
+          swingRotZ = 0.75 * arc;
+        } else if (swingType === 'slash-ltr') {
+          swingOffsetX = (-0.28 + t * 0.42) * arc;
+          swingOffsetY = (0.06 - t * 0.14) * arc;
+          swingOffsetZ = -0.14 * arc;
+          swingRotY = (-0.6 + t * 1.4) * arc;
+          swingRotZ = -0.75 * arc;
+        } else {
+          // Heavy stab: wind up back, then thrust forward
+          const thrust = t < 0.35 ? -t / 0.35 : Math.sin(((t - 0.35) / 0.65) * Math.PI);
+          swingOffsetZ = t < 0.35 ? 0.08 * (t / 0.35) : -0.28 * thrust;
+          swingOffsetX = -0.1 * Math.max(0, thrust);
+          swingRotX = t < 0.35 ? 0.25 : -0.45 * Math.max(0, thrust);
+        }
+        if (t >= 1) {
+          swingType = null;
+        }
+      }
+
+      weaponGroup.position.lerpVectors(entry.hipPos, entry.adsPos, adsBlend);
+      weaponGroup.position.x += bobX - sprintBlend * 0.05 + swingOffsetX;
+      weaponGroup.position.y += bobY + switchDrop - sprintBlend * 0.07 + reloadDipY + swingOffsetY;
+      weaponGroup.position.z += recoilOffsetZ + swingOffsetZ;
+
       weaponGroup.rotation.x =
-        recoilRotX - sprintBlend * 0.25 + reloadRotX - (1 - drawEase) * 0.35;
-      weaponGroup.rotation.y = sprintBlend * 0.35;
-      weaponGroup.rotation.z = sprintBlend * 0.2 + reloadRotZ;
+        recoilRotX - sprintBlend * 0.25 + reloadRotX + switchTilt + swingRotX;
+      weaponGroup.rotation.y = sprintBlend * 0.35 + swingRotY;
+      weaponGroup.rotation.z = sprintBlend * 0.2 + reloadRotZ + swingRotZ;
     },
 
-    /**
-     * Get muzzle origin in world space for tracers and muzzle flash.
-     * @param {THREE.Camera} worldCamera
-     * @returns {THREE.Vector3}
-     */
     getMuzzleWorldPosition(worldCamera) {
-      return worldCamera.localToWorld(muzzleLocalOffset.clone());
+      return worldCamera.localToWorld(slotEntries[activeSlotIdx].muzzleLocalOffset.clone());
     },
 
     resize(newAspect) {
@@ -216,12 +327,9 @@ export function createViewmodel(weapon, aspect) {
       vmCamera.updateProjectionMatrix();
     },
 
-    /**
-     * Render the viewmodel on top of the main world scene without wall clipping.
-     * @param {THREE.WebGLRenderer} renderer
-     */
     render(renderer) {
-      if (!weaponGroup.visible) return;
+      const entry = slotEntries[activeSlotIdx];
+      if (!entry.group.visible) return;
       renderer.autoClear = false;
       renderer.clearDepth();
       renderer.render(vmScene, vmCamera);
@@ -229,7 +337,9 @@ export function createViewmodel(weapon, aspect) {
     },
 
     dispose() {
-      vmScene.remove(weaponGroup);
+      for (const entry of slotEntries) {
+        vmScene.remove(entry.group);
+      }
       for (const geo of geometries) geo.dispose();
       for (const mat of materials) mat.dispose();
     },

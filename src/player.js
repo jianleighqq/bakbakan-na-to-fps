@@ -154,7 +154,7 @@ export function createPlayerController(camera) {
       return () => landListeners.delete(handler);
     },
 
-    update(dt, input, arena, { isAds = false, isScoped = false } = {}) {
+    update(dt, input, arena, { isAds = false, isScoped = false, moveSpeedMultiplier = 1 } = {}) {
       if (dead) return;
 
       const settings = settingsStore.get();
@@ -199,7 +199,7 @@ export function createPlayerController(camera) {
 
       // Sprint only allowed while actively moving forward and not aiming down sights
       sprinting = input.isSprint() && forwardInput > 0 && !isAds;
-      let targetSpeed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+      let targetSpeed = (sprinting ? SPRINT_SPEED : WALK_SPEED) * moveSpeedMultiplier;
       if (isAds) {
         targetSpeed *= ADS_SPEED_MULTIPLIER;
       }

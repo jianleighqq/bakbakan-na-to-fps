@@ -11,6 +11,7 @@ const STORAGE_KEY_BEST_WAVE = 'bakbakan_fps_best_wave';
 const COMBO_WINDOW = 4.0; // seconds without a kill before combo resets
 const MAX_COMBO = 5;
 const HEADSHOT_BONUS = 50;
+const KNIFE_KILL_BONUS = 25;
 const WAVE_CLEAR_BASE_BONUS = 200;
 
 export function loadBestRecords() {
@@ -50,6 +51,8 @@ export function createScoreSystem() {
   let damageTaken = 0;
   let highestWave = 0;
   let survivalTime = 0;
+  let killsByWeapon = {};
+  let knifeKills = 0;
 
   function reset() {
     const saved = loadBestRecords();
@@ -67,6 +70,8 @@ export function createScoreSystem() {
     damageTaken = 0;
     highestWave = 0;
     survivalTime = 0;
+    killsByWeapon = {};
+    knifeKills = 0;
   }
 
   reset();
@@ -103,9 +108,11 @@ export function createScoreSystem() {
       }
     },
 
-    recordKill({ baseScore, isHeadshot }) {
+    recordKill({ baseScore, isHeadshot, weaponName = 'Unknown', isMelee = false }) {
       kills += 1;
       if (isHeadshot) headshots += 1;
+      if (isMelee) knifeKills += 1;
+      killsByWeapon[weaponName] = (killsByWeapon[weaponName] || 0) + 1;
 
       if (comboTimer > 0) {
         combo = Math.min(MAX_COMBO, combo + 1);
@@ -114,7 +121,10 @@ export function createScoreSystem() {
       }
       comboTimer = COMBO_WINDOW;
 
-      const rawPoints = baseScore + (isHeadshot ? HEADSHOT_BONUS : 0);
+      const rawPoints =
+        baseScore +
+        (isHeadshot ? HEADSHOT_BONUS : 0) +
+        (isMelee ? KNIFE_KILL_BONUS : 0);
       const pointsEarned = rawPoints * combo;
       score += pointsEarned;
 
@@ -151,6 +161,14 @@ export function createScoreSystem() {
 
     getStats() {
       const accuracy = shotsFired > 0 ? Math.round((shotsHit / shotsFired) * 100) : 0;
+      let mostKillsWeapon = 'None';
+      let topCount = 0;
+      for (const [wName, cnt] of Object.entries(killsByWeapon)) {
+        if (cnt > topCount) {
+          topCount = cnt;
+          mostKillsWeapon = wName;
+        }
+      }
       return {
         score,
         highScore,
@@ -158,6 +176,8 @@ export function createScoreSystem() {
         isNewHighScore,
         kills,
         headshots,
+        knifeKills,
+        mostKillsWeapon,
         shotsFired,
         shotsHit,
         accuracy,

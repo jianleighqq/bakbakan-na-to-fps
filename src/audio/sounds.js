@@ -129,6 +129,48 @@ export function createSoundSystem(audio) {
     playNoise({ filterType: 'bandpass', freqStart: 700, freqEnd: 1400, duration: 0.12, gain: 0.12 });
   }
 
+  function playWeaponSwitch(weapon) {
+    const j = pitchJitter(0.05);
+    if (weapon.type === 'melee') {
+      // Crisp metallic blade "shing"
+      playTone({ type: 'sine', freqStart: 1900 * j, freqEnd: 2900 * j, duration: 0.14, gain: 0.15 });
+      playNoise({ filterType: 'highpass', freqStart: 3200, freqEnd: 1800, duration: 0.1, gain: 0.12 });
+    } else {
+      // Metallic gun slide & click
+      playTone({ type: 'triangle', freqStart: 320 * j, freqEnd: 560 * j, duration: 0.06, gain: 0.14 });
+      playNoise({ filterType: 'bandpass', freqStart: 1400 * j, freqEnd: 2200, duration: 0.08, gain: 0.14, delay: 0.04 });
+    }
+  }
+
+  function playKnifeSwing(isHeavy) {
+    const j = pitchJitter(0.08);
+    playNoise({
+      filterType: 'bandpass',
+      freqStart: (isHeavy ? 650 : 1100) * j,
+      freqEnd: (isHeavy ? 220 : 380) * j,
+      q: 1.5,
+      duration: isHeavy ? 0.22 : 0.14,
+      gain: isHeavy ? 0.26 : 0.18,
+    });
+  }
+
+  function playKnifeHitFlesh(pos, isHeadshot) {
+    withPanner(pos, (dest) => {
+      playTone({ type: 'triangle', freqStart: 150 * pitchJitter(), freqEnd: 55, duration: 0.09, gain: 0.28, dest });
+      playNoise({ filterType: 'bandpass', freqStart: 2400, freqEnd: 900, duration: 0.08, gain: 0.22, dest });
+      if (isHeadshot) {
+        playTone({ type: 'sine', freqStart: 1550, freqEnd: 2100, duration: 0.12, gain: 0.24, dest });
+      }
+    });
+  }
+
+  function playKnifeHitWall(pos) {
+    withPanner(pos, (dest) => {
+      playTone({ type: 'sine', freqStart: 2200 * pitchJitter(), freqEnd: 1600, duration: 0.09, gain: 0.2, dest });
+      playNoise({ filterType: 'highpass', freqStart: 3000, freqEnd: 1800, duration: 0.06, gain: 0.16, dest });
+    });
+  }
+
   // =========================================================================
   // Spatial Enemy Sounds
   // =========================================================================
@@ -383,6 +425,10 @@ export function createSoundSystem(audio) {
     playDryFire,
     playReload,
     playDraw,
+    playWeaponSwitch,
+    playKnifeSwing,
+    playKnifeHitFlesh,
+    playKnifeHitWall,
     playEnemySpawn,
     playEnemyHit,
     playEnemyDeath,

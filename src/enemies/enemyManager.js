@@ -366,7 +366,7 @@ export function createEnemyManager({ scene, arena, player, navGrid }) {
     /**
      * Apply weapon hitscan damage to a struck enemy hitbox.
      */
-    handleWeaponHit(hit, baseDamage, shotDir) {
+    handleWeaponHit(hit, baseDamage, shotDir, weapon = null) {
       const { enemyId, hitZone } = hit.object.userData || {};
       const enemy = enemyById.get(enemyId);
       if (!enemy || !enemy.isAlive()) return null;
@@ -379,6 +379,8 @@ export function createEnemyManager({ scene, arena, player, navGrid }) {
 
       if (killed) {
         enemy.lastHitHeadshot = isHeadshot;
+        enemy.lastHitWeaponName = weapon ? weapon.name : 'Unknown';
+        enemy.lastHitIsMelee = Boolean(weapon && weapon.type === 'melee');
         hitboxesDirty = true;
         emit('enemyKilled', enemy);
       }
