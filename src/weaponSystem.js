@@ -733,7 +733,8 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
       const isSwitching = switchPhase !== 'IDLE';
       const isSprinting = player.isSprinting();
 
-      // 3. Reload timer (guns only, blocked during switch)
+      // 3. Reload timer (always drain reload key so pressing R mid-reload never buffers)
+      const wantsReload = input.consumeReloadPressed();
       if (!isSwitching && weapon.type === 'gun') {
         if (slot.reloading) {
           slot.reloadElapsed += dt;
@@ -743,11 +744,9 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
             slot.ammo = weapon.magazineSize;
             emitter.emit('reload', { phase: 'complete', weapon });
           }
-        } else if (input.consumeReloadPressed()) {
+        } else if (wantsReload) {
           startReload();
         }
-      } else {
-        input.consumeReloadPressed();
       }
 
       // 4. ADS & Sniper scope (guns only; ADS overrides sprint so ADS wins)
@@ -833,9 +832,10 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
         }
       } else {
         input.consumeSecondaryFirePressed();
+        const clickedPrimary = input.consumePrimaryFirePressed();
         const wantsFire = weapon.automatic
           ? input.isPrimaryFireHeld()
-          : input.consumePrimaryFirePressed();
+          : clickedPrimary;
 
         if (slot.reloading) {
           fireStateLabel = 'RELOADING';
