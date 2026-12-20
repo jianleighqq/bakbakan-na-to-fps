@@ -146,52 +146,9 @@ export function createEnemyManager({ scene, arena, player, navGrid }) {
     }
   }
 
-  function pickWeightedSpawnPoint(spawns) {
-    let totalWeight = 0;
-    for (let i = 0; i < spawns.length; i++) {
-      totalWeight += spawns[i].weight || 1;
-    }
-    let r = Math.random() * totalWeight;
-    for (let i = 0; i < spawns.length; i++) {
-      r -= spawns[i].weight || 1;
-      if (r <= 0) return spawns[i];
-    }
-    return spawns[spawns.length - 1];
-  }
-
   function pickSafeEdgeSpawn() {
     const half = arena.arenaHalfSize - 2.5;
     const playerPos = player.getPosition();
-
-    // Prefer layout-defined enemy spawn points when available
-    const layoutSpawns = arena.enemySpawns;
-    if (Array.isArray(layoutSpawns) && layoutSpawns.length > 0) {
-      for (let attempt = 0; attempt < Math.min(20, layoutSpawns.length * 3); attempt++) {
-        const sp = pickWeightedSpawnPoint(layoutSpawns);
-        const x = sp.position[0];
-        const y = sp.position[1] || 0;
-        const z = sp.position[2];
-        const dx = x - playerPos.x;
-        const dz = z - playerPos.z;
-        if (dx * dx + dz * dz < MIN_SPAWN_DIST_FROM_PLAYER * MIN_SPAWN_DIST_FROM_PLAYER) continue;
-        if (!isSpawnPointClear(x, z, arena.colliders)) continue;
-
-        const cand = new THREE.Vector3(x, y, z);
-        if (navGrid) {
-          const nodeIdx = navGrid.getNodeAt(cand);
-          if (nodeIdx === -1) continue;
-          if (
-            standardFlowField &&
-            standardFlowField.getGoalNode() !== -1 &&
-            standardFlowField.getCost(nodeIdx) === Infinity
-          ) {
-            continue;
-          }
-          cand.set(navGrid.nodeX[nodeIdx], navGrid.nodeY[nodeIdx], navGrid.nodeZ[nodeIdx]);
-        }
-        return cand;
-      }
-    }
 
     for (let attempt = 0; attempt < 30; attempt++) {
       const edge = Math.floor(Math.random() * 4);

@@ -246,7 +246,7 @@ export function createParticleSystem(scene) {
       }
     },
 
-    update(dt, arenaHalfSize = 28, dustColor = '#38bdf8') {
+    update(dt, arenaHalfSize = 28) {
       // Subtle ambient floating dust
       dustAccum += dt * AMBIENT_DUST_RATE * settingsStore.getParticleScale();
       while (dustAccum >= 1) {
@@ -262,7 +262,7 @@ export function createParticleSystem(scene) {
           gravity: 0,
           size0: 0.12,
           size1: 0.04,
-          hexStart: dustColor,
+          hexStart: '#38bdf8',
           hexEnd: '#1e293b',
         });
       }

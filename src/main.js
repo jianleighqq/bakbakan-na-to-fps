@@ -16,7 +16,6 @@ import { createPauseUI } from './ui/pauseMenu.js';
 import { createSettingsUI } from './ui/settings.js';
 import { createInputManager } from './input.js';
 import { createArena } from './arena.js';
-import { getSelectedLevel } from './levels/index.js';
 import { createPlayerController } from './player.js';
 import { createViewmodel } from './viewmodel.js';
 import { createWeaponSystem } from './weaponSystem.js';
@@ -36,10 +35,6 @@ const gameState = createGameState(PRIMARY_WEAPONS[0]);
 let debugVisible = false;
 let tunerActive = false;
 let stateBeforePause = GAME_STATES.PLAYING;
-let arenaEditor = null;
-let editorAnimId = null;
-let editorReturnTo = 'menu';
-let editorTestActive = false;
 const debugTunerEl = document.getElementById('debug-tuner');
 
 // DOM references
@@ -440,7 +435,7 @@ function animate() {
     currentWaveManager.update(dt);
     currentPickupManager.update(dt);
     currentArena.update(totalElapsed);
-    currentParticles.update(dt, currentArena.arenaHalfSize, currentArena.dustColor);
+    currentParticles.update(dt, currentArena.arenaHalfSize);
 
     const vel = player.getVelocity();
     currentViewmodel.update(dt, {
@@ -487,7 +482,7 @@ function animate() {
   }
 }
 
-function startGame(weapon, overrideLayout = null) {
+function startGame(weapon) {
   audioManager.resume();
   audioManager.setPaused(false);
   gameState.setSelectedWeapon(weapon);
@@ -503,10 +498,9 @@ function startGame(weapon, overrideLayout = null) {
   lowFpsDuration = 0;
   adaptiveTriggeredThisSession = false;
 
-  const levelLayout = overrideLayout || getSelectedLevel();
-  currentArena = createArena(scene, levelLayout);
+  currentArena = createArena(scene);
   currentNavGrid = createNavGrid(currentArena);
-  player.reset(currentArena.spawnPoint, currentArena.spawnYaw);
+  player.reset(currentArena.spawnPoint);
 
   currentParticles = createParticleSystem(scene);
   currentEnemyManager = createEnemyManager({
@@ -679,67 +673,6 @@ function startGame(weapon, overrideLayout = null) {
   animate();
 }
 
-function stopEditorLoop() {
-  if (editorAnimId !== null) {
-    cancelAnimationFrame(editorAnimId);
-    editorAnimId = null;
-  }
-}
-
-function closeArenaEditor(restoreView = true) {
-  stopEditorLoop();
-  if (arenaEditor) {
-    arenaEditor.dispose();
-    arenaEditor = null;
-  }
-  if (!restoreView) return;
-  if (editorReturnTo === 'paused' && currentArena) {
-    pauseUI.show();
-    animate();
-  } else {
-    weaponSelectUI.show();
-  }
-}
-
-async function openArenaEditor(from = 'menu') {
-  if (arenaEditor) return;
-  editorReturnTo = from;
-  ensureCoreInitialized();
-  stopLoop();
-
-  if (input && input.isPointerLocked()) {
-    input.exitPointerLock();
-  }
-  weaponSelectUI.hide();
-  pauseUI.hide();
-  settingsUI.close();
-
-  const { createArenaEditor } = await import('./editor/arenaEditor.js');
-  arenaEditor = createArenaEditor({
-    renderer,
-    onExit: () => closeArenaEditor(true),
-    onTestPlay: (draftLayout) => {
-      closeArenaEditor(false);
-      editorTestActive = true;
-      startGame(gameState.getSelectedWeapon(), draftLayout);
-    },
-    onSavedCustom: () => {
-      // Refresh level dropdown when returning to menu
-    },
-  });
-
-  let lastTime = performance.now();
-  function editorFrame(now) {
-    if (!arenaEditor) return;
-    editorAnimId = requestAnimationFrame(editorFrame);
-    const dt = Math.min((now - lastTime) / 1000, 0.05);
-    lastTime = now;
-    arenaEditor.update(dt, now / 1000);
-    arenaEditor.render();
-  }
-  editorAnimId = requestAnimationFrame(editorFrame);
-}
-
 function returnToMenu() {
   if (gameState.is(GAME_STATES.MENU)) return;
 
@@ -759,13 +692,6 @@ function returnToMenu() {
   settingsUI.close();
   hudUI.hide();
   pauseUI.hide();
-
-  if (editorTestActive) {
-    editorTestActive = false;
-    openArenaEditor('menu');
-    return;
-  }
-
   weaponSelectUI.show();
 }
 
@@ -787,7 +713,6 @@ const weaponSelectUI = createWeaponSelectUI({
   initialWeaponId: gameState.getSelectedWeapon().id,
   onStart: startGame,
   onOpenSettings: () => settingsUI.open(),
-  onOpenEditor: () => openArenaEditor('menu'),
   isSettingsOpen: () => settingsUI.isOpen(),
   onUiClick: () => {
     audioManager.resume();
@@ -847,25 +772,6 @@ function updateTunerReadout() {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.code === 'F5' && !event.repeat) {
-    if (arenaEditor) return; // editor handles its own F5 exit
-    if (gameState.is(GAME_STATES.MENU) && !settingsUI.isOpen()) {
-      event.preventDefault();
-      openArenaEditor('menu');
-      return;
-    }
-    if (debugVisible && (isActiveGameplayState(gameState.getState()) || gameState.is(GAME_STATES.PAUSED))) {
-      event.preventDefault();
-      if (isActiveGameplayState(gameState.getState())) {
-        gameState.setState(GAME_STATES.PAUSED);
-      }
-      openArenaEditor('paused');
-      return;
-    }
-  }
-
-  if (arenaEditor) return;
-
   if (event.key === 'Escape') {
     if (settingsUI.isOpen()) {
       settingsUI.close();

@@ -1,6 +1,5 @@
 import { loadBestRecords } from '../game/score.js';
 import { createMenuPreview3D } from './menuPreview3D.js';
-import { getAllLevels, getSelectedLevelId, setSelectedLevelId } from '../levels/index.js';
 
 const GAME_TITLE = 'BAKBAKAN NA TO FPS';
 
@@ -57,7 +56,6 @@ export function createWeaponSelectUI({
   initialWeaponId,
   onStart,
   onOpenSettings,
-  onOpenEditor,
   onUiClick,
   onUiHover,
   isSettingsOpen,
@@ -193,16 +191,6 @@ export function createWeaponSelectUI({
             </div>
           </div>
 
-          <div id="level-select-wrap" class="level-select-wrap hidden">
-            <span class="level-select-label">ARENA</span>
-            <select id="menu-level-select" class="terminal-level-select" aria-label="Select Arena"></select>
-          </div>
-
-          <button type="button" id="menu-editor-btn" class="terminal-settings-btn">
-            <span>ARENA EDITOR</span>
-            <kbd>F5</kbd>
-          </button>
-
           <button type="button" id="menu-settings-btn" class="terminal-settings-btn">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
               <path fill="currentColor" d="M19.14 12.94c.04-.31.06-.63.06-.94s-.02-.63-.06-.94l2.03-1.58a.5.5 0 00.12-.64l-1.92-3.32a.5.5 0 00-.6-.22l-2.39.96a7.04 7.04 0 00-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84a.48.48 0 00-.48.41l-.36 2.54c-.59.24-1.13.56-1.62.94l-2.39-.96a.5.5 0 00-.6.22L2.7 8.84a.5.5 0 00.12.64l2.03 1.58c-.04.31-.06.63-.06.94s.02.63.06.94L2.82 14.52a.5.5 0 00-.12.64l1.92 3.32c.13.22.39.31.6.22l2.39-.96c.49.38 1.03.7 1.62.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.09.47 0 .6-.22l1.92-3.32a.5.5 0 00-.12-.64l-2.03-1.58zM12 15.5A3.5 3.5 0 1112 8.5a3.5 3.5 0 010 7z"/>
@@ -229,9 +217,6 @@ export function createWeaponSelectUI({
   const previewCanvas = container.querySelector('#menu-preview-canvas');
   const calloutsLayer = container.querySelector('#menu-preview-callouts');
   const recordsEl = container.querySelector('#menu-records');
-  const levelSelectWrapEl = container.querySelector('#level-select-wrap');
-  const levelSelectEl = container.querySelector('#menu-level-select');
-  const editorBtn = container.querySelector('#menu-editor-btn');
   const settingsBtn = container.querySelector('#menu-settings-btn');
   const startBtn = container.querySelector('#start-game-btn');
   const startLabel = startBtn.querySelector('.start-label');
@@ -242,24 +227,6 @@ export function createWeaponSelectUI({
   const knifeImgEl = container.querySelector('#sidearm-img-knife');
 
   const cardButtons = new Map();
-
-  function refreshLevels() {
-    const levels = getAllLevels();
-    if (levels.length <= 1) {
-      levelSelectWrapEl.classList.add('hidden');
-      return;
-    }
-    levelSelectWrapEl.classList.remove('hidden');
-    const selectedId = getSelectedLevelId();
-    levelSelectEl.innerHTML = '';
-    for (const lvl of levels) {
-      const opt = document.createElement('option');
-      opt.value = lvl.id;
-      opt.textContent = lvl.isCustom ? `${lvl.name} (Custom)` : lvl.name;
-      if (lvl.id === selectedId) opt.selected = true;
-      levelSelectEl.appendChild(opt);
-    }
-  }
 
   function refreshRecords() {
     const { highScore, bestWave } = loadBestRecords();
@@ -436,19 +403,6 @@ export function createWeaponSelectUI({
     if (onUiHover) onUiHover();
   });
 
-  levelSelectEl.addEventListener('change', () => {
-    setSelectedLevelId(levelSelectEl.value);
-    if (onUiClick) onUiClick();
-  });
-
-  editorBtn.addEventListener('click', () => {
-    if (onUiClick) onUiClick();
-    if (onOpenEditor) onOpenEditor();
-  });
-  editorBtn.addEventListener('mouseenter', () => {
-    if (onUiHover) onUiHover();
-  });
-
   settingsBtn.addEventListener('click', () => {
     if (onUiClick) onUiClick();
     if (onOpenSettings) onOpenSettings();
@@ -460,13 +414,11 @@ export function createWeaponSelectUI({
   // Initial state
   selectWeapon(selectedWeapon, false);
   refreshRecords();
-  refreshLevels();
   ensurePreview3D();
 
   return {
     show() {
       refreshRecords();
-      refreshLevels();
       container.classList.remove('hidden');
       ensurePreview3D();
       if (preview3D) preview3D.setActive(true);
