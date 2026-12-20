@@ -13,6 +13,8 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
   let primaryFirePressed = false;
   let adsHeld = false;
   let reloadPressed = false;
+  let spawnOnePressed = false;
+  let spawnGroupPressed = false;
 
   function clearAllInputs() {
     keys.clear();
@@ -22,6 +24,8 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
     primaryFirePressed = false;
     adsHeld = false;
     reloadPressed = false;
+    spawnOnePressed = false;
+    spawnGroupPressed = false;
   }
 
   function onKeyDown(event) {
@@ -35,6 +39,10 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
 
     if (event.code === 'KeyR' && !event.repeat) {
       reloadPressed = true;
+    } else if (event.code === 'KeyT' && !event.repeat) {
+      spawnOnePressed = true;
+    } else if (event.code === 'KeyY' && !event.repeat) {
+      spawnGroupPressed = true;
     }
 
     keys.add(event.code);
@@ -172,6 +180,18 @@ export function createInputManager(canvas, { onLockAcquired, onLockLost, onToggl
     consumeReloadPressed() {
       const pressed = reloadPressed;
       reloadPressed = false;
+      return pressed;
+    },
+
+    consumeSpawnOnePressed() {
+      const pressed = spawnOnePressed;
+      spawnOnePressed = false;
+      return pressed;
+    },
+
+    consumeSpawnGroupPressed() {
+      const pressed = spawnGroupPressed;
+      spawnGroupPressed = false;
       return pressed;
     },
 

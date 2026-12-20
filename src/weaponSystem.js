@@ -56,7 +56,7 @@ function createEmitter() {
  * Manages firing, magazine/reload state, dynamic spread, hitscan raycasting,
  * ADS/scope zoom, camera recoil, and pooled tracer/impact/muzzle feedback.
  */
-export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, arena }) {
+export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, arena, enemyManager }) {
   const emitter = createEmitter();
   const raycaster = new THREE.Raycaster();
   raycaster.far = weapon.range;
@@ -269,30 +269,55 @@ export function createWeaponSystem({ weapon, scene, camera, player, viewmodel, a
 
       raycaster.set(shootOrigin, pelletDir);
 
-      // STEP 4 HOOK: Test enemy hitboxes/meshes first before arena meshes.
-      // e.g. const enemyHits = raycaster.intersectObjects(enemyMeshes, false);
-      const hits = raycaster.intersectObjects(arena.meshes, false);
+      // Test enemy hitboxes and arena meshes, then take the closest hit so walls block shots
+      const enemyHits = enemyManager
+        ? raycaster.intersectObjects(enemyManager.getHitboxMeshes(), false)
+        : [];
+      const arenaHits = raycaster.intersectObjects(arena.meshes, false);
 
-      if (hits.length > 0) {
-        const hit = hits[0];
-        if (hit.face) {
-          normalMatrix.getNormalMatrix(hit.object.matrixWorld);
-          worldNormal.copy(hit.face.normal).applyMatrix3(normalMatrix).normalize();
+      const closestEnemy = enemyHits.length > 0 ? enemyHits[0] : null;
+      const closestArena = arenaHits.length > 0 ? arenaHits[0] : null;
+
+      const hitEnemy =
+        closestEnemy && (!closestArena || closestEnemy.distance <= closestArena.distance);
+
+      if (hitEnemy) {
+        const baseDmg = computeDamage(closestEnemy.distance);
+        const result = enemyManager.handleWeaponHit(closestEnemy, baseDmg, pelletDir);
+
+        spawnTracer(muzzleWorld, closestEnemy.point);
+
+        emitter.emit('hit', {
+          point: closestEnemy.point.clone(),
+          normal: pelletDir.clone().negate(),
+          object: closestEnemy.object,
+          distance: closestEnemy.distance,
+          damage: result ? result.damage : baseDmg,
+          weapon,
+          isEnemy: true,
+          isHeadshot: Boolean(result?.isHeadshot),
+          killed: Boolean(result?.killed),
+        });
+      } else if (closestArena) {
+        if (closestArena.face) {
+          normalMatrix.getNormalMatrix(closestArena.object.matrixWorld);
+          worldNormal.copy(closestArena.face.normal).applyMatrix3(normalMatrix).normalize();
         } else {
           worldNormal.copy(pelletDir).negate();
         }
 
-        const dmg = computeDamage(hit.distance);
-        spawnTracer(muzzleWorld, hit.point);
-        spawnImpact(hit.point, worldNormal);
+        const dmg = computeDamage(closestArena.distance);
+        spawnTracer(muzzleWorld, closestArena.point);
+        spawnImpact(closestArena.point, worldNormal);
 
         emitter.emit('hit', {
-          point: hit.point.clone(),
+          point: closestArena.point.clone(),
           normal: worldNormal.clone(),
-          object: hit.object,
-          distance: hit.distance,
+          object: closestArena.object,
+          distance: closestArena.distance,
           damage: dmg,
           weapon,
+          isEnemy: false,
         });
       } else {
         const endPoint = shootOrigin.clone().addScaledVector(pelletDir, weapon.range);

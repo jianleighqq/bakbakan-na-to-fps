@@ -2,22 +2,26 @@ import * as THREE from 'three';
 import { WEAPONS } from './weapons.js';
 import { createWeaponSelectUI } from './ui/weaponSelect.js';
 import { createHudUI } from './ui/hud.js';
+import { createDamageFeedbackUI } from './ui/damageFeedback.js';
 import { createInputManager } from './input.js';
 import { createArena } from './arena.js';
 import { createPlayerController } from './player.js';
 import { createViewmodel } from './viewmodel.js';
 import { createWeaponSystem } from './weaponSystem.js';
+import { createEnemyManager } from './enemies/enemyManager.js';
 
 /**
  * Game State Machine
  * MENU: Weapon selection screen
  * PLAYING: Active 3D arena with pointer lock
  * PAUSED: Pointer lock lost (Esc) — click to resume or return to menu
+ * DEAD: Player health reached 0 — show "YOU DIED" overlay
  */
 const GAME_STATES = {
   MENU: 'MENU',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
+  DEAD: 'DEAD',
 };
 
 const gameState = {
@@ -33,6 +37,9 @@ const pauseOverlay = document.getElementById('pause-overlay');
 const pauseMenuBtn = document.getElementById('pause-menu-btn');
 
 const hudUI = createHudUI();
+const damageFeedbackUI = createDamageFeedbackUI({
+  onBackToMenu: returnToMenu,
+});
 
 // Core runtime objects (initialized once to avoid leaking WebGL contexts/listeners)
 let renderer = null;
@@ -41,9 +48,13 @@ let camera = null;
 let clock = null;
 let player = null;
 let input = null;
+
+// Per-session objects (disposed on returnToMenu)
 let currentArena = null;
+let currentEnemyManager = null;
 let currentViewmodel = null;
 let currentWeaponSystem = null;
+let unsubHit = null;
 let animationFrameId = null;
 
 // FPS smoothing state for debug overlay
@@ -76,6 +87,25 @@ function ensureCoreInitialized() {
   clock = new THREE.Clock();
   player = createPlayerController(camera);
 
+  player.onDamage(({ sourcePosition }) => {
+    if (gameState.mode !== GAME_STATES.PLAYING) return;
+    damageFeedbackUI.triggerHit(player.getPosition(), player.getYaw(), sourcePosition);
+  });
+
+  player.onPlayerDeath(() => {
+    if (gameState.mode !== GAME_STATES.PLAYING) return;
+    gameState.mode = GAME_STATES.DEAD;
+    if (currentWeaponSystem) {
+      currentWeaponSystem.cancelReload();
+    }
+    if (input) {
+      input.exitPointerLock();
+      input.resetState();
+    }
+    pauseOverlay.classList.add('hidden');
+    damageFeedbackUI.showDeath();
+  });
+
   input = createInputManager(canvas, {
     onLockAcquired() {
       if (gameState.mode === GAME_STATES.PAUSED) {
@@ -96,6 +126,10 @@ function ensureCoreInitialized() {
 }
 
 function disposeSessionObjects() {
+  if (unsubHit) {
+    unsubHit();
+    unsubHit = null;
+  }
   if (currentWeaponSystem) {
     currentWeaponSystem.dispose();
     currentWeaponSystem = null;
@@ -103,6 +137,10 @@ function disposeSessionObjects() {
   if (currentViewmodel) {
     currentViewmodel.dispose();
     currentViewmodel = null;
+  }
+  if (currentEnemyManager) {
+    currentEnemyManager.dispose();
+    currentEnemyManager = null;
   }
   if (currentArena) {
     currentArena.dispose();
@@ -118,7 +156,11 @@ function stopLoop() {
 }
 
 function animate() {
-  if (gameState.mode !== GAME_STATES.PLAYING && gameState.mode !== GAME_STATES.PAUSED) {
+  if (
+    gameState.mode !== GAME_STATES.PLAYING &&
+    gameState.mode !== GAME_STATES.PAUSED &&
+    gameState.mode !== GAME_STATES.DEAD
+  ) {
     return;
   }
 
@@ -135,7 +177,28 @@ function animate() {
     fpsFrameCount = 0;
   }
 
-  if (gameState.mode === GAME_STATES.PLAYING && currentArena && currentWeaponSystem && currentViewmodel) {
+  damageFeedbackUI.update(dt);
+
+  if (
+    gameState.mode === GAME_STATES.PLAYING &&
+    currentArena &&
+    currentEnemyManager &&
+    currentWeaponSystem &&
+    currentViewmodel
+  ) {
+    // Debug spawn keys (T = 1 enemy, Y = 5 enemies) only active when F3 debug overlay is on
+    if (gameState.debugVisible) {
+      if (input.consumeSpawnOnePressed()) {
+        currentEnemyManager.spawnRandom();
+      }
+      if (input.consumeSpawnGroupPressed()) {
+        currentEnemyManager.spawnGroup(5);
+      }
+    } else {
+      input.consumeSpawnOnePressed();
+      input.consumeSpawnGroupPressed();
+    }
+
     // Update player movement (with ADS speed/sensitivity scaling)
     player.update(dt, input, currentArena, {
       isAds: currentWeaponSystem.isAds(),
@@ -144,6 +207,9 @@ function animate() {
 
     // Update weapon firing, reload, spread, recoil, and tracer/impact pools
     currentWeaponSystem.update(dt, input);
+
+    // Update enemies, AI steering, projectiles, and blood bursts
+    currentEnemyManager.update(dt);
 
     // Update viewmodel procedural animations
     const vel = player.getVelocity();
@@ -157,10 +223,12 @@ function animate() {
       reloadProgress: currentWeaponSystem.getReloadProgress(),
     });
 
-    // Update HUD (crosshair, ammo, reload bar, scope, F3 debug)
-    hudUI.update({
+    // Update HUD (crosshair, hit marker, floating damage, ammo, F3 debug)
+    hudUI.update(dt, {
       weaponSystem: currentWeaponSystem,
       player,
+      enemyManager: currentEnemyManager,
+      camera,
       fps: displayedFps,
       debugVisible: gameState.debugVisible,
     });
@@ -168,7 +236,7 @@ function animate() {
 
   // World pass + depth-cleared viewmodel pass
   renderer.render(scene, camera);
-  if (currentViewmodel) {
+  if (currentViewmodel && gameState.mode !== GAME_STATES.DEAD) {
     currentViewmodel.render(renderer);
   }
 }
@@ -180,9 +248,16 @@ function startGame(weapon) {
   ensureCoreInitialized();
   stopLoop();
   disposeSessionObjects();
+  damageFeedbackUI.reset();
 
   currentArena = createArena(scene);
   player.reset(currentArena.spawnPoint);
+
+  currentEnemyManager = createEnemyManager({
+    scene,
+    arena: currentArena,
+    player,
+  });
 
   const aspect = window.innerWidth / window.innerHeight;
   currentViewmodel = createViewmodel(weapon, aspect);
@@ -193,6 +268,13 @@ function startGame(weapon) {
     player,
     viewmodel: currentViewmodel,
     arena: currentArena,
+    enemyManager: currentEnemyManager,
+  });
+
+  unsubHit = currentWeaponSystem.on('hit', (hit) => {
+    if (!hit.isEnemy) return;
+    hudUI.triggerHitMarker({ isHeadshot: hit.isHeadshot, killed: hit.killed });
+    hudUI.spawnDamageNumber(hit.point, hit.damage, hit.isHeadshot);
   });
 
   input.resetState();
@@ -214,6 +296,9 @@ function startGame(weapon) {
 function pauseGame() {
   if (gameState.mode !== GAME_STATES.PLAYING) return;
   gameState.mode = GAME_STATES.PAUSED;
+  if (currentWeaponSystem) {
+    currentWeaponSystem.cancelReload();
+  }
   input.resetState();
   pauseOverlay.classList.remove('hidden');
 }
@@ -238,6 +323,7 @@ function returnToMenu() {
   }
 
   disposeSessionObjects();
+  damageFeedbackUI.reset();
 
   hudUI.hide();
   pauseOverlay.classList.add('hidden');

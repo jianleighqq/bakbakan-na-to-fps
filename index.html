@@ -10,6 +10,15 @@
     <!-- Fullscreen WebGL2 render target -->
     <canvas id="game-canvas"></canvas>
 
+    <!-- Damage vignette & directional indicator -->
+    <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+    <div id="damage-direction" class="damage-direction" aria-hidden="true">
+      <div class="damage-arc"></div>
+    </div>
+
+    <!-- Pooled floating damage numbers container -->
+    <div id="damage-numbers-layer" class="damage-numbers-layer" aria-hidden="true"></div>
+
     <!-- In-game HUD overlay (top-left corner) -->
     <div id="hud-overlay" class="hud-overlay hidden" aria-live="polite">
       <div class="hud-badge">
@@ -17,17 +26,23 @@
         <span id="hud-weapon-label">Playing with: —</span>
       </div>
       <div class="hud-hint">
-        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS &nbsp;|&nbsp; <kbd>F3</kbd> Debug
+        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS &nbsp;|&nbsp; <kbd>F3</kbd> Debug (<kbd>T</kbd>/<kbd>Y</kbd> Spawn)
       </div>
     </div>
 
-    <!-- Dynamic center crosshair -->
+    <!-- Dynamic center crosshair + hit marker -->
     <div id="crosshair" class="crosshair hidden" aria-hidden="true">
       <span class="crosshair-dot"></span>
       <span id="crosshair-top" class="crosshair-tick vertical"></span>
       <span id="crosshair-bottom" class="crosshair-tick vertical"></span>
       <span id="crosshair-left" class="crosshair-tick horizontal"></span>
       <span id="crosshair-right" class="crosshair-tick horizontal"></span>
+      <div id="hit-marker" class="hit-marker hidden">
+        <span class="hm-line hm-tl"></span>
+        <span class="hm-line hm-tr"></span>
+        <span class="hm-line hm-bl"></span>
+        <span class="hm-line hm-br"></span>
+      </div>
     </div>
 
     <!-- Sniper scope overlay -->
@@ -60,6 +75,7 @@
       <div id="debug-fps">FPS: 0</div>
       <div id="debug-pos">POS: 0.00, 0.00, 0.00</div>
       <div id="debug-weapon">AMMO: 0/0 | SPREAD: 0.000 | READY</div>
+      <div id="debug-enemies">ENEMIES: 0 | HP: 100/100</div>
     </div>
 
     <!-- Pause overlay (shown when pointer lock is lost) -->
@@ -70,6 +86,18 @@
         <p class="pause-subtitle">Click anywhere on screen to re-lock mouse and continue.</p>
         <button type="button" id="pause-menu-btn" class="pause-menu-btn">
           Return to Weapon Menu
+        </button>
+      </div>
+    </div>
+
+    <!-- Death overlay -->
+    <div id="death-overlay" class="death-overlay hidden">
+      <div class="death-card">
+        <span class="death-eyebrow">Signal Lost</span>
+        <h2 class="death-title">YOU DIED</h2>
+        <p class="death-subtitle">Your vitals dropped to zero in the arena.</p>
+        <button type="button" id="death-menu-btn" class="pause-menu-btn">
+          Back to Menu
         </button>
       </div>
     </div>

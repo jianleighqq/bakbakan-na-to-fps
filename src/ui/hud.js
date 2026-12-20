@@ -1,8 +1,13 @@
+import * as THREE from 'three';
+
+const DAMAGE_NUM_POOL_SIZE = 16;
+const DAMAGE_NUM_DURATION = 0.65;
+
 /**
  * In-Game HUD Manager
  *
- * Updates the dynamic center crosshair, sniper scope overlay, bottom-right
- * ammo & reload progress bar, top-left weapon badge, and F3 debug readout.
+ * Updates the dynamic center crosshair, hit marker, pooled floating damage
+ * numbers, sniper scope overlay, bottom-right ammo & reload bar, and F3 debug.
  */
 export function createHudUI() {
   const hudOverlay = document.getElementById('hud-overlay');
@@ -14,7 +19,9 @@ export function createHudUI() {
   const crosshairBottom = document.getElementById('crosshair-bottom');
   const crosshairLeft = document.getElementById('crosshair-left');
   const crosshairRight = document.getElementById('crosshair-right');
+  const hitMarkerEl = document.getElementById('hit-marker');
 
+  const damageLayerEl = document.getElementById('damage-numbers-layer');
   const scopeOverlay = document.getElementById('scope-overlay');
 
   const ammoHudEl = document.getElementById('ammo-hud');
@@ -28,6 +35,32 @@ export function createHudUI() {
   const debugFpsEl = document.getElementById('debug-fps');
   const debugPosEl = document.getElementById('debug-pos');
   const debugWeaponEl = document.getElementById('debug-weapon');
+  const debugEnemiesEl = document.getElementById('debug-enemies');
+
+  let hitMarkerTimer = 0;
+
+  // Pooled floating damage numbers
+  const dmgPool = [];
+  for (let i = 0; i < DAMAGE_NUM_POOL_SIZE; i++) {
+    const el = document.createElement('div');
+    el.className = 'floating-dmg hidden';
+    damageLayerEl.appendChild(el);
+    dmgPool.push({
+      el,
+      worldPos: new THREE.Vector3(),
+      age: 0,
+      active: false,
+    });
+  }
+  let dmgCursor = 0;
+  const _projVec = new THREE.Vector3();
+
+  function clearFloatingNumbers() {
+    for (const slot of dmgPool) {
+      slot.active = false;
+      slot.el.classList.add('hidden');
+    }
+  }
 
   return {
     show(weapon) {
@@ -43,6 +76,8 @@ export function createHudUI() {
       ammoHudEl.classList.remove('hidden');
       crosshairEl.classList.remove('hidden');
       scopeOverlay.classList.add('hidden');
+      hitMarkerEl.classList.add('hidden');
+      clearFloatingNumbers();
     },
 
     hide() {
@@ -51,13 +86,34 @@ export function createHudUI() {
       crosshairEl.classList.add('hidden');
       scopeOverlay.classList.add('hidden');
       debugOverlay.classList.add('hidden');
+      hitMarkerEl.classList.add('hidden');
+      clearFloatingNumbers();
     },
 
     setDebugVisible(visible) {
       debugOverlay.classList.toggle('hidden', !visible);
     },
 
-    update({ weaponSystem, player, fps, debugVisible }) {
+    triggerHitMarker({ isHeadshot = false, killed = false } = {}) {
+      hitMarkerTimer = 0.14;
+      hitMarkerEl.classList.remove('hidden');
+      hitMarkerEl.classList.toggle('crit', isHeadshot || killed);
+    },
+
+    spawnDamageNumber(worldPoint, damage, isHeadshot) {
+      const slot = dmgPool[dmgCursor];
+      dmgCursor = (dmgCursor + 1) % DAMAGE_NUM_POOL_SIZE;
+
+      slot.worldPos.copy(worldPoint);
+      slot.worldPos.y += 0.2;
+      slot.age = 0;
+      slot.active = true;
+      slot.el.textContent = isHeadshot ? `${damage}!` : `${damage}`;
+      slot.el.classList.toggle('headshot', isHeadshot);
+      slot.el.classList.remove('hidden');
+    },
+
+    update(dt, { weaponSystem, player, enemyManager, camera, fps, debugVisible }) {
       const spread = weaponSystem.getCurrentSpread();
       const isScoped = weaponSystem.isScoped();
       const isReloading = weaponSystem.isReloading();
@@ -77,6 +133,41 @@ export function createHudUI() {
         crosshairRight.style.transform = `translate(${gap}px, -50%)`;
       }
 
+      if (hitMarkerTimer > 0) {
+        hitMarkerTimer -= dt;
+        if (hitMarkerTimer <= 0) {
+          hitMarkerEl.classList.add('hidden');
+        }
+      }
+
+      // Update pooled floating damage numbers
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      for (let i = 0; i < dmgPool.length; i++) {
+        const slot = dmgPool[i];
+        if (!slot.active) continue;
+
+        slot.age += dt;
+        if (slot.age >= DAMAGE_NUM_DURATION) {
+          slot.active = false;
+          slot.el.classList.add('hidden');
+          continue;
+        }
+
+        _projVec.copy(slot.worldPos).project(camera);
+        if (_projVec.z > 1) {
+          slot.el.style.opacity = '0';
+          continue;
+        }
+
+        const t = slot.age / DAMAGE_NUM_DURATION;
+        const screenX = (_projVec.x * 0.5 + 0.5) * w;
+        const screenY = (-_projVec.y * 0.5 + 0.5) * h - t * 38;
+        slot.el.style.left = `${screenX}px`;
+        slot.el.style.top = `${screenY}px`;
+        slot.el.style.opacity = String(1 - t);
+      }
+
       // Ammo counter & reload bar
       ammoCurrentEl.textContent = String(ammo);
       ammoMaxEl.textContent = String(maxAmmo);
@@ -94,6 +185,9 @@ export function createHudUI() {
         debugPosEl.textContent = `POS: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
         debugWeaponEl.textContent =
           `AMMO: ${ammo}/${maxAmmo} | SPREAD: ${spread.toFixed(3)} | ${weaponSystem.getFireState()}`;
+        const count = enemyManager ? enemyManager.getActiveCount() : 0;
+        const hp = Math.round(player.getHealth());
+        debugEnemiesEl.textContent = `ENEMIES: ${count} | HP: ${hp}/${player.getMaxHealth()}`;
       }
     },
   };

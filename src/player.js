@@ -18,11 +18,15 @@ const GRAVITY = 20;
 const RECOIL_RECOVERY_RATE = 10;
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
 
+export const MAX_HEALTH = 100;
+const REGEN_DELAY = 5.0; // seconds after last damage before slow regen starts
+const REGEN_RATE = 6.0; // HP per second
+
 /**
  * First-Person Player Controller
  *
- * Manages yaw/pitch look, camera recoil recovery, WASD + sprint + jump physics,
- * and delegates AABB/ramp collision resolution to `moveAndCollide`.
+ * Manages yaw/pitch look, camera recoil & hit shake, WASD + sprint + jump
+ * physics, player health/regeneration, and AABB/ramp collision resolution.
  */
 export function createPlayerController(camera) {
   camera.rotation.order = 'YXZ';
@@ -37,14 +41,26 @@ export function createPlayerController(camera) {
   let pitch = 0;
   let recoilPitch = 0;
   let recoilYaw = 0;
+  let shakeIntensity = 0;
   let grounded = false;
   let sprinting = false;
 
+  // Health state
+  let health = MAX_HEALTH;
+  let timeSinceDamage = REGEN_DELAY;
+  let dead = false;
+
+  const damageListeners = new Set();
+  const deathListeners = new Set();
+
   function syncCamera() {
+    const shakeX = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity : 0;
+    const shakeY = shakeIntensity > 0 ? (Math.random() - 0.5) * shakeIntensity : 0;
+
     camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
-    camera.rotation.y = yaw + recoilYaw;
+    camera.rotation.y = yaw + recoilYaw + shakeY;
     camera.rotation.x = THREE.MathUtils.clamp(
-      pitch + recoilPitch,
+      pitch + recoilPitch + shakeX,
       -MAX_PITCH,
       MAX_PITCH
     );
@@ -58,31 +74,71 @@ export function createPlayerController(camera) {
       pitch = 0;
       recoilPitch = 0;
       recoilYaw = 0;
+      shakeIntensity = 0;
       grounded = false;
       sprinting = false;
+      health = MAX_HEALTH;
+      timeSinceDamage = REGEN_DELAY;
+      dead = false;
       syncCamera();
     },
 
-    /**
-     * Apply an upward/lateral camera recoil kick that recovers smoothly.
-     * @param {number} pitchKick - Radians to kick upward
-     * @param {number} yawKick - Radians to kick horizontally
-     */
     addRecoil(pitchKick, yawKick) {
       recoilPitch += pitchKick;
       recoilYaw += yawKick;
     },
 
     /**
-     * Advance player look, movement, gravity, and collisions for one frame.
-     * @param {number} dt - Clamped delta time in seconds
-     * @param {object} input - Input manager from src/input.js
-     * @param {object} arena - Arena object with colliders & arenaHalfSize
-     * @param {object} [options]
-     * @param {boolean} [options.isAds] - Slows movement while aiming down sights
-     * @param {number} [options.sensitivityScale] - Scales mouse look while ADS/scoped
+     * Apply damage to the player, trigger screen shake, and emit death if <= 0.
+     * @param {number} amount
+     * @param {THREE.Vector3} [sourcePosition]
      */
+    takeDamage(amount, sourcePosition = null) {
+      if (dead || amount <= 0) return;
+
+      health = Math.max(0, health - amount);
+      timeSinceDamage = 0;
+      shakeIntensity = Math.min(0.06, shakeIntensity + 0.032);
+
+      for (const fn of damageListeners) {
+        fn({
+          amount,
+          health,
+          maxHealth: MAX_HEALTH,
+          sourcePosition,
+        });
+      }
+
+      if (health <= 0 && !dead) {
+        dead = true;
+        for (const fn of deathListeners) {
+          fn();
+        }
+      }
+    },
+
+    onDamage(handler) {
+      damageListeners.add(handler);
+      return () => damageListeners.delete(handler);
+    },
+
+    onPlayerDeath(handler) {
+      deathListeners.add(handler);
+      return () => deathListeners.delete(handler);
+    },
+
     update(dt, input, arena, { isAds = false, sensitivityScale = 1 } = {}) {
+      if (dead) return;
+
+      // Health regeneration after REGEN_DELAY seconds without taking damage
+      timeSinceDamage += dt;
+      if (timeSinceDamage >= REGEN_DELAY && health < MAX_HEALTH) {
+        health = Math.min(MAX_HEALTH, health + REGEN_RATE * dt);
+      }
+
+      // Decay hit screen-shake
+      shakeIntensity = Math.max(0, shakeIntensity - dt * 0.18);
+
       // 1. Mouse look (yaw on body, pitch on camera clamped to +/-89 deg)
       const { dx, dy } = input.consumeMouseDelta();
       const sens = MOUSE_SENSITIVITY * sensitivityScale;
@@ -151,24 +207,14 @@ export function createPlayerController(camera) {
       syncCamera();
     },
 
-    getPosition() {
-      return position.clone();
-    },
-
-    getCamera() {
-      return camera;
-    },
-
-    getVelocity() {
-      return velocity.clone();
-    },
-
-    isGrounded() {
-      return grounded;
-    },
-
-    isSprinting() {
-      return sprinting;
-    },
+    getPosition: () => position.clone(),
+    getCamera: () => camera,
+    getVelocity: () => velocity.clone(),
+    getYaw: () => yaw,
+    isGrounded: () => grounded,
+    isSprinting: () => sprinting,
+    getHealth: () => health,
+    getMaxHealth: () => MAX_HEALTH,
+    isDead: () => dead,
   };
 }

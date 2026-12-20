@@ -580,3 +580,150 @@ body {
   border-radius: 999px;
   background: var(--accent);
 }
+
+/* ==========================================================================
+   Hit Marker & Floating Damage Numbers
+   ========================================================================== */
+.hit-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.hm-line {
+  position: absolute;
+  width: 9px;
+  height: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+}
+
+.hit-marker.crit .hm-line {
+  background: #ef4444;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
+}
+
+.hm-tl {
+  transform: translate(-11px, -7px) rotate(45deg);
+}
+.hm-tr {
+  transform: translate(2px, -7px) rotate(-45deg);
+}
+.hm-bl {
+  transform: translate(-11px, 5px) rotate(-45deg);
+}
+.hm-br {
+  transform: translate(2px, 5px) rotate(45deg);
+}
+
+.damage-numbers-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.floating-dmg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #f8fafc;
+  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  transform: translate(-50%, -50%);
+  will-change: transform, opacity;
+}
+
+.floating-dmg.headshot {
+  font-size: 1.15rem;
+  color: #f87171;
+}
+
+/* ==========================================================================
+   Player Damage Vignette, Directional Hint & Death Screen
+   ========================================================================== */
+.damage-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    circle at center,
+    transparent 45%,
+    rgba(220, 38, 38, 0.68) 100%
+  );
+}
+
+.damage-direction {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 260px;
+  height: 260px;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.damage-arc {
+  width: 90px;
+  height: 12px;
+  margin: 0 auto;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #ef4444, transparent);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.9);
+}
+
+.death-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 4, 8, 0.84);
+  backdrop-filter: blur(8px);
+}
+
+.death-card {
+  max-width: 420px;
+  width: 100%;
+  padding: 32px;
+  text-align: center;
+  background: var(--bg-panel);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+}
+
+.death-eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #f87171;
+  margin-bottom: 6px;
+}
+
+.death-title {
+  margin: 4px 0 8px;
+  font-size: 2.2rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #fef2f2;
+}
+
+.death-subtitle {
+  margin: 0 0 24px;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
