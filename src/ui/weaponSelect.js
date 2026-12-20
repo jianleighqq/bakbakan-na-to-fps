@@ -1,0 +1,170 @@
+/**
+ * Weapon Select Menu UI
+ *
+ * Builds the sci-fi loadout overlay on top of the canvas, renders a card for
+ * each weapon in `weapons`, and notifies `onStart(selectedWeapon)` when the
+ * player clicks "START GAME".
+ */
+
+/**
+ * Clamp a percentage between 0 and 100 for stat bar widths.
+ * @param {number} value
+ * @returns {number}
+ */
+function clampPercent(value) {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+/**
+ * Convert a weapon's raw stats into 0-100 display percentages and labels.
+ * @param {object} weapon
+ * @returns {Array<{ label: string, displayValue: string, percent: number }>}
+ */
+function buildStatRows(weapon) {
+  const totalDamage = weapon.damage * weapon.pellets;
+  const damageLabel =
+    weapon.pellets > 1 ? `${weapon.damage} x ${weapon.pellets}` : `${weapon.damage}`;
+
+  // Normalize spread (0.002 -> ~98% accuracy, 0.09 -> ~10% accuracy)
+  const accuracyPercent = clampPercent((1 - Math.min(weapon.spread, 0.1) / 0.1) * 100);
+
+  return [
+    {
+      label: 'Damage',
+      displayValue: damageLabel,
+      percent: clampPercent((totalDamage / 112) * 100),
+    },
+    {
+      label: 'Fire Rate',
+      displayValue: `${weapon.fireRate}/s`,
+      percent: clampPercent((weapon.fireRate / 10) * 100),
+    },
+    {
+      label: 'Magazine',
+      displayValue: `${weapon.magazineSize}`,
+      percent: clampPercent((weapon.magazineSize / 30) * 100),
+    },
+    {
+      label: 'Accuracy',
+      displayValue: `${accuracyPercent}%`,
+      percent: accuracyPercent,
+    },
+  ];
+}
+
+/**
+ * Create and mount the weapon selection overlay.
+ *
+ * @param {object} options
+ * @param {HTMLElement} options.container - Root overlay element
+ * @param {Array<object>} options.weapons - Array of weapon definitions
+ * @param {string} [options.initialWeaponId] - Default selected weapon id
+ * @param {(weapon: object) => void} options.onStart - Callback when START GAME is clicked
+ */
+export function createWeaponSelectUI({
+  container,
+  weapons,
+  initialWeaponId,
+  onStart,
+}) {
+  let selectedWeapon =
+    weapons.find((w) => w.id === initialWeaponId) || weapons[0];
+
+  container.innerHTML = `
+    <div class="menu-container">
+      <header class="menu-header">
+        <span class="menu-eyebrow">Loadout Terminal // Step 1</span>
+        <h1 class="menu-title">BakbakanNaTo FPS</h1>
+        <p class="menu-subtitle">Choose your primary weapon and deploy to the arena.</p>
+      </header>
+
+      <div class="weapon-grid" role="radiogroup" aria-label="Select Weapon"></div>
+
+      <footer class="menu-footer">
+        <div class="selected-summary">
+          Equipped: <strong id="selected-weapon-name"></strong>
+        </div>
+        <button type="button" id="start-game-btn" class="start-button">
+          START GAME
+        </button>
+      </footer>
+    </div>
+  `;
+
+  const gridEl = container.querySelector('.weapon-grid');
+  const selectedNameEl = container.querySelector('#selected-weapon-name');
+  const startBtn = container.querySelector('#start-game-btn');
+
+  /** @type {Map<string, HTMLButtonElement>} */
+  const cardButtons = new Map();
+
+  function updateSelectionUI() {
+    selectedNameEl.textContent = selectedWeapon.name;
+    selectedNameEl.style.color = selectedWeapon.color;
+
+    for (const [id, btn] of cardButtons.entries()) {
+      const isSelected = id === selectedWeapon.id;
+      btn.classList.toggle('selected', isSelected);
+      btn.setAttribute('aria-checked', String(isSelected));
+    }
+  }
+
+  for (const weapon of weapons) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'weapon-card';
+    card.setAttribute('role', 'radio');
+    card.style.setProperty('--weapon-color', weapon.color);
+
+    const statsHtml = buildStatRows(weapon)
+      .map(
+        (stat) => `
+          <div class="stat-row">
+            <div class="stat-label-row">
+              <span>${stat.label}</span>
+              <span class="stat-value">${stat.displayValue}</span>
+            </div>
+            <div class="stat-track">
+              <div class="stat-fill" style="width: ${stat.percent}%"></div>
+            </div>
+          </div>
+        `
+      )
+      .join('');
+
+    card.innerHTML = `
+      <div class="weapon-card-top">
+        <h2 class="weapon-name">${weapon.name}</h2>
+        <span class="weapon-tag">${weapon.automatic ? 'AUTO' : 'SEMI'}</span>
+      </div>
+      <p class="weapon-desc">${weapon.description}</p>
+      <div class="weapon-stats">${statsHtml}</div>
+    `;
+
+    card.addEventListener('click', () => {
+      selectedWeapon = weapon;
+      updateSelectionUI();
+    });
+
+    cardButtons.set(weapon.id, card);
+    gridEl.appendChild(card);
+  }
+
+  startBtn.addEventListener('click', () => {
+    onStart(selectedWeapon);
+  });
+
+  updateSelectionUI();
+
+  return {
+    show() {
+      container.classList.remove('hidden');
+    },
+    hide() {
+      container.classList.add('hidden');
+    },
+    getSelectedWeapon() {
+      return selectedWeapon;
+    },
+  };
+}

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BakbakanNaToFPS</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <!-- Fullscreen WebGL2 render target -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- In-game HUD overlay (visible in PLAYING state) -->
+    <div id="hud-overlay" class="hud-overlay hidden" aria-live="polite">
+      <div class="hud-badge">
+        <span id="hud-weapon-dot" class="hud-weapon-dot"></span>
+        <span id="hud-weapon-label">Playing with: —</span>
+      </div>
+      <div class="hud-hint">Press <kbd>ESC</kbd> to return to menu</div>
+    </div>
+
+    <!-- Weapon Select menu overlay (visible in MENU state) -->
+    <div id="weapon-select-overlay" class="menu-overlay"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

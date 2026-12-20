@@ -1,0 +1,319 @@
+:root {
+  --bg-deep: #060911;
+  --bg-panel: rgba(13, 20, 34, 0.88);
+  --bg-card: rgba(17, 26, 44, 0.9);
+  --border-subtle: rgba(100, 145, 200, 0.22);
+  --border-glow: rgba(56, 189, 248, 0.65);
+  --text-primary: #e2e8f0;
+  --text-muted: #8b9bb4;
+  --accent: #38bdf8;
+  --accent-strong: #0ea5e9;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-deep);
+  color: var(--text-primary);
+  font-family: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  user-select: none;
+}
+
+#game-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   Weapon Select Overlay (Dark Sci-Fi Theme)
+   ========================================================================== */
+.menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 15%, rgba(56, 189, 248, 0.14), transparent 55%),
+    linear-gradient(180deg, rgba(6, 9, 17, 0.94) 0%, rgba(4, 7, 14, 0.97) 100%);
+  backdrop-filter: blur(8px);
+}
+
+.menu-container {
+  width: 100%;
+  max-width: 1040px;
+  padding: 32px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.menu-header {
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.menu-eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+
+.menu-title {
+  margin: 0;
+  font-size: clamp(1.7rem, 3vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f8fafc;
+}
+
+.menu-subtitle {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+
+/* Weapon Card Grid */
+.weapon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.weapon-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  text-align: left;
+  color: inherit;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.weapon-card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(148, 163, 184, 0.5);
+  background: rgba(23, 35, 58, 0.95);
+}
+
+.weapon-card.selected {
+  border-color: var(--weapon-color, var(--border-glow));
+  box-shadow:
+    0 0 0 1px var(--weapon-color, var(--accent)),
+    0 0 24px color-mix(in srgb, var(--weapon-color, var(--accent)) 28%, transparent);
+  background: rgba(20, 33, 56, 0.98);
+}
+
+.weapon-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.weapon-name {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+}
+
+.weapon-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 3px 7px;
+  border-radius: 4px;
+  color: var(--weapon-color, var(--accent));
+  background: color-mix(in srgb, var(--weapon-color, var(--accent)) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--weapon-color, var(--accent)) 35%, transparent);
+}
+
+.weapon-desc {
+  margin: 0;
+  min-height: 40px;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+/* Stat Bars */
+.weapon-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: auto;
+}
+
+.stat-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-label-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.stat-value {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.stat-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.14);
+  overflow: hidden;
+}
+
+.stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--weapon-color, var(--accent));
+  transition: width 0.25s ease;
+}
+
+/* Footer & Start Button */
+.menu-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.selected-summary {
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.selected-summary strong {
+  color: #f8fafc;
+}
+
+.start-button {
+  padding: 13px 32px;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #04101c;
+  background: linear-gradient(135deg, #38bdf8, #22d3ee);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.35);
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.14s ease,
+    filter 0.14s ease;
+}
+
+.start-button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+  box-shadow: 0 0 30px rgba(56, 189, 248, 0.55);
+}
+
+.start-button:active {
+  transform: translateY(0);
+}
+
+/* ==========================================================================
+   In-Game HUD Overlay
+   ========================================================================== */
+.hud-overlay {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.hud-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: rgba(8, 13, 24, 0.78);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #f8fafc;
+  backdrop-filter: blur(6px);
+}
+
+.hud-weapon-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+}
+
+.hud-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  padding-left: 2px;
+}
+
+.hud-hint kbd {
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 0.74rem;
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+}
