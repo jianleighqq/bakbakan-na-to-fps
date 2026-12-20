@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "id": "catwalks",
+  "name": "Catwalks",
+  "arenaSize": 64,
+  "theme": {
+    "floorBaseColor": "#090714",
+    "floorTileColor": "#110d24",
+    "floorGridColor": "#a855f7",
+    "wallColor": "#171130",
+    "crateColor": "#231a42",
+    "pillarColor": "#120d26",
+    "coverColor": "#1e163b",
+    "platformColor": "#1a1333",
+    "trimColor": "#a855f7",
+    "fogColor": "#080614",
+    "fogNear": 22,
+    "fogFar": 72,
+    "skyTopColor": "#03020a",
+    "skyMidColor": "#0c0722",
+    "skyBottomColor": "#190e3d",
+    "ambientColor": "#d8b4fe",
+    "ambientGroundColor": "#0b071a",
+    "ambientIntensity": 0.6,
+    "dirColor": "#f3e8ff",
+    "dirIntensity": 1.35,
+    "dustColor": "#a855f7"
+  },
+  "playerSpawns": [
+    { "position": [-20, 0, 0], "yaw": -1.5707963 }
+  ],
+  "enemySpawns": [
+    { "position": [24, 0, -24], "weight": 1 },
+    { "position": [24, 0, 24], "weight": 1 },
+    { "position": [-24, 0, -24], "weight": 1 },
+    { "position": [-24, 0, 24], "weight": 1 }
+  ],
+  "pieces": [
+    { "type": "box", "role": "wall", "position": [0, 0, -32.75], "size": [67, 6.5, 1.5], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "wall", "position": [0, 0, 32.75], "size": [67, 6.5, 1.5], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "wall", "position": [-32.75, 0, 0], "size": [1.5, 6.5, 64], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "wall", "position": [32.75, 0, 0], "size": [1.5, 6.5, 64], "rotationY": 0, "materialPreset": "metal" },
+
+    { "type": "box", "role": "platform", "position": [0, 0, 0], "size": [10, 2.2, 10], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "ramp", "position": [-9, 0, 0], "width": 4, "length": 8, "height": 2.2, "direction": "x+", "materialPreset": "metal" },
+    { "type": "ramp", "position": [9, 0, 0], "width": 4, "length": 8, "height": 2.2, "direction": "x-", "materialPreset": "metal" },
+
+    { "type": "box", "role": "platform", "position": [0, 2.0, -14], "size": [22, 0.4, 4], "rotationY": 0, "materialPreset": "neon-trim" },
+    { "type": "box", "role": "platform", "position": [0, 2.0, 14], "size": [22, 0.4, 4], "rotationY": 0, "materialPreset": "neon-trim" },
+    { "type": "stairs", "position": [0, 0, -9], "width": 4, "length": 6, "height": 2.2, "steps": 9, "direction": "z-", "materialPreset": "metal" },
+    { "type": "stairs", "position": [0, 0, 9], "width": 4, "length": 6, "height": 2.2, "steps": 9, "direction": "z+", "materialPreset": "metal" },
+
+    { "type": "box", "role": "crate", "position": [-13, 0, -7], "size": [2.4, 1.3, 2.4], "rotationY": 0, "materialPreset": "crate" },
+    { "type": "box", "role": "crate", "position": [13, 0, 7], "size": [2.4, 1.3, 2.4], "rotationY": 0, "materialPreset": "crate" },
+
+    { "type": "decoration", "kind": "ring", "position": [0, 6.2, 0], "scale": 1.3, "color": "#a855f7", "animated": true },
+    { "type": "light", "position": [0, 5.5, 0], "color": "#a855f7", "intensity": 16, "range": 26, "effect": "pulse" },
+    { "type": "light", "position": [0, 4.5, -14], "color": "#22d3ee", "intensity": 12, "range": 20, "effect": "pulse" },
+    { "type": "light", "position": [0, 4.5, 14], "color": "#22d3ee", "intensity": 12, "range": 20, "effect": "pulse" }
+  ]
+}

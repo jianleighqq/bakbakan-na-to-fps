@@ -80,6 +80,7 @@ export function createHudUI() {
   const debugEnemiesEl = document.getElementById('debug-enemies');
   const debugPerfEl = document.getElementById('debug-perf');
   const debugNavEl = document.getElementById('debug-nav');
+  const debugLevelEl = document.getElementById('debug-level');
   const debugCrouchEl = document.getElementById('debug-crouch');
   const crouchIndicatorEl = document.getElementById('crouch-indicator');
 
@@ -587,6 +588,12 @@ export function createHudUI() {
         const ffMs = enemyManager ? enemyManager.getFlowFieldComputeMs().toFixed(2) : '0.00';
         const jumping = enemyManager ? enemyManager.getJumpingCount() : 0;
         debugNavEl.textContent = `NAV: ${navCount} nodes | FF: ${ffMs} ms | JUMPING: ${jumping}`;
+        if (debugLevelEl && arena) {
+          const lvlName = arena.layout ? arena.layout.name : 'Default Arena';
+          const pCountLvl = arena.pieceCount || 0;
+          const colCount = arena.colliders ? arena.colliders.length : 0;
+          debugLevelEl.textContent = `LEVEL: ${lvlName} | PIECES: ${pCountLvl} | COLS: ${colCount} | NAV: ${navCount}`;
+        }
         const cAmt = player.getCrouchAmount ? player.getCrouchAmount().toFixed(2) : '0.00';
         const eyeH = player.getEyeHeight ? player.getEyeHeight().toFixed(2) : '1.70';
         const colH = player.getColliderHeight ? player.getColliderHeight().toFixed(2) : '1.85';

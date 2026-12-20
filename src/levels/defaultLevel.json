@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "id": "default-arena",
+  "name": "Orbital Hangar (Default)",
+  "arenaSize": 60,
+  "theme": {
+    "floorBaseColor": "#0b1220",
+    "floorTileColor": "#0f182b",
+    "floorGridColor": "#38bdf8",
+    "wallColor": "#131d33",
+    "crateColor": "#1e293b",
+    "pillarColor": "#0f172a",
+    "coverColor": "#1b2842",
+    "platformColor": "#162238",
+    "trimColor": "#38bdf8",
+    "fogColor": "#071020",
+    "fogNear": 22,
+    "fogFar": 68,
+    "skyTopColor": "#02050d",
+    "skyMidColor": "#071124",
+    "skyBottomColor": "#0d223d",
+    "ambientColor": "#7dd3fc",
+    "ambientGroundColor": "#0b1120",
+    "ambientIntensity": 0.6,
+    "dirColor": "#e0f2fe",
+    "dirIntensity": 1.4,
+    "dustColor": "#38bdf8"
+  },
+  "playerSpawns": [
+    { "position": [-18, 0, 0], "yaw": -1.5707963 }
+  ],
+  "enemySpawns": [
+    { "position": [24, 0, -24], "weight": 1 },
+    { "position": [24, 0, 24], "weight": 1 },
+    { "position": [-24, 0, -24], "weight": 1 },
+    { "position": [-24, 0, 24], "weight": 1 },
+    { "position": [0, 0, -25], "weight": 1 },
+    { "position": [0, 0, 25], "weight": 1 }
+  ],
+  "pieces": [
+    { "type": "box", "role": "wall", "position": [0, 0, -30.75], "size": [63, 6, 1.5], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "wall", "position": [0, 0, 30.75], "size": [63, 6, 1.5], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "wall", "position": [-30.75, 0, 0], "size": [1.5, 6, 60], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "wall", "position": [30.75, 0, 0], "size": [1.5, 6, 60], "rotationY": 0, "materialPreset": "metal" },
+
+    { "type": "box", "role": "pillar", "position": [-12, 0, -12], "size": [1.8, 6, 1.8], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "pillar", "position": [12, 0, -16], "size": [1.8, 6, 1.8], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "pillar", "position": [-12, 0, 12], "size": [1.8, 6, 1.8], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "box", "role": "pillar", "position": [12, 0, 16], "size": [1.8, 6, 1.8], "rotationY": 0, "materialPreset": "metal" },
+
+    { "type": "decoration", "kind": "strip", "position": [-12, 3.6, -12], "size": [1.9, 0.16, 1.9], "color": "#38bdf8" },
+    { "type": "decoration", "kind": "strip", "position": [12, 3.6, -16], "size": [1.9, 0.16, 1.9], "color": "#38bdf8" },
+    { "type": "decoration", "kind": "strip", "position": [-12, 3.6, 12], "size": [1.9, 0.16, 1.9], "color": "#38bdf8" },
+    { "type": "decoration", "kind": "strip", "position": [12, 3.6, 16], "size": [1.9, 0.16, 1.9], "color": "#38bdf8" },
+
+    { "type": "box", "role": "crate", "position": [-6, 0, -6], "size": [2.2, 1.2, 2.2], "rotationY": 0, "materialPreset": "crate" },
+    { "type": "box", "role": "crate", "position": [-8.4, 0, -6], "size": [2.0, 2.0, 2.0], "rotationY": 0, "materialPreset": "crate" },
+    { "type": "box", "role": "crate", "position": [-16, 0, 4], "size": [2.6, 1.3, 2.6], "rotationY": 0, "materialPreset": "crate" },
+    { "type": "box", "role": "crate", "position": [-16, 1.3, 4], "size": [1.5, 1.1, 1.5], "rotationY": 0, "materialPreset": "crate" },
+    { "type": "box", "role": "crate", "position": [4, 0, 12], "size": [2.2, 1.2, 2.2], "rotationY": 0, "materialPreset": "crate" },
+    { "type": "box", "role": "crate", "position": [6, 0, -13], "size": [2.4, 1.35, 2.4], "rotationY": 0, "materialPreset": "crate" },
+
+    { "type": "box", "role": "low-wall", "position": [0, 0, -9], "size": [6.5, 1.25, 0.8], "rotationY": 0, "materialPreset": "concrete" },
+    { "type": "box", "role": "low-wall", "position": [-5, 0, 7], "size": [5.5, 1.25, 0.8], "rotationY": 0, "materialPreset": "concrete" },
+    { "type": "box", "role": "low-wall", "position": [8, 0, -9], "size": [0.8, 1.25, 5.0], "rotationY": 0, "materialPreset": "concrete" },
+
+    { "type": "box", "role": "platform", "position": [17, 0, 0], "size": [10, 2.0, 10], "rotationY": 0, "materialPreset": "metal" },
+    { "type": "decoration", "kind": "strip", "position": [12, 2.02, 0], "size": [0.12, 0.12, 10.02], "color": "#38bdf8" },
+    { "type": "ramp", "position": [8, 0, 0], "width": 5, "length": 8, "height": 2.0, "direction": "x+", "materialPreset": "metal" },
+
+    { "type": "light", "position": [17, 4.5, 0], "color": "#38bdf8", "intensity": 14, "range": 22, "effect": "pulse" },
+    { "type": "light", "position": [-16, 4.0, -14], "color": "#f59e0b", "intensity": 12, "range": 20, "effect": "pulse" },
+    { "type": "light", "position": [-14, 4.0, 16], "color": "#a855f7", "intensity": 12, "range": 20, "effect": "pulse" },
+
+    { "type": "decoration", "kind": "ring", "position": [17, 5.2, 0], "scale": 1.0, "color": "#38bdf8", "animated": true },
+    { "type": "decoration", "kind": "ring", "position": [0, 7.5, 0], "scale": 1.4, "color": "#38bdf8", "animated": true }
+  ]
+}

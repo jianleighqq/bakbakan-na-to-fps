@@ -243,6 +243,31 @@ All settings are stored in `localStorage` under `bakbakan_fps_settings_v1`:
 - `N` *(while `F3` is active)*: Toggle the 3D navigation grid & enemy path debug visualization.
 - `T` / `Y` *(while `F3` is active)*: Spawn `1` random enemy / `5` random enemies.
 - `F4` *(while `F3` is active)*: Toggle the live weapon model tuner (`Arrows`/`PageUp`/`PageDown` move, `Shift` + arrows rotate, `+/-` scale, `C` copies JSON config to clipboard & console).
+- `F5` *(from Menu, or while `F3` is active in-game)*: Open the lazy-loaded in-game Arena Editor.
+
+---
+
+## Level Design and Arena Editor
+
+Arenas are data-driven JSON layouts validated by `src/levels/levelSchema.js` and registered in `src/levels/index.js` (`defaultLevel.json`, `warehouseLevel.json`, `catwalksLevel.json`, plus custom levels saved to `localStorage`).
+
+### Layout Schema (`version: 1`)
+- `arenaSize`: Clamped between `24` and `100` units.
+- `theme`: Floor colors (`floorBaseColor`, `floorTileColor`, `floorGridColor`), piece defaults (`wallColor`, `crateColor`, `pillarColor`, `coverColor`, `platformColor`, `trimColor`), `fogColor`/`fogNear`/`fogFar`, sky gradient (`skyTopColor`, `skyMidColor`, `skyBottomColor`), lighting (`ambientColor`, `ambientGroundColor`, `ambientIntensity`, `dirColor`, `dirIntensity`), and `dustColor`.
+- `playerSpawns`: Array of `{ position: [x, y, z], yaw }` objects.
+- `enemySpawns`: Array of `{ position: [x, y, z], weight }` objects (weighted selection with automatic fallback to safe perimeter spawns).
+- `pieces` (capped at `300` pieces and `8` point lights):
+  - `box`: `{ type: "box", role, position, size: [w, h, d], rotationY (90° steps), color, materialPreset ("metal" | "concrete" | "neon-trim" | "crate") }`
+  - `ramp`: `{ type: "ramp", position, width, length, height, direction ("x+" | "x-" | "z+" | "z-"), color, materialPreset }`
+  - `stairs`: `{ type: "stairs", position, width, length, height, steps, direction, color, materialPreset }`
+  - `light`: `{ type: "light", position, color, intensity, range, effect ("none" | "pulse" | "blink" | "flicker") }`
+  - `decoration`: `{ type: "decoration", kind ("ring" | "strip" | "sign"), position, size, rotationY, scale, color, animated }`
+
+### Editor Controls
+- **Camera**: Hold `Right Mouse` + drag to look, `WASD` to fly, `Q`/`E` down/up, `Shift` to boost, `T` to toggle top-down view.
+- **Edit & Place**: Pick a tool in the left palette and left-click on the floor to place, or use `Select` to click pieces. `Arrow` keys move (`Shift + Up/Down` changes elevation), `R` rotates `90°`, `M` mirrors across center, `Ctrl+D` duplicates, `Delete` removes, `G` toggles `0.5`-unit grid snap, and `Ctrl+Z` / `Ctrl+Y` undo/redo (up to 60 steps).
+- **Test & Save**: `P` launches a live Test Play session (returning to the editor on `Esc` or `Main Menu`), `SAVE CUSTOM` saves to `localStorage` (appearing in the Menu's Arena dropdown), and `EXPORT JSON` / `LOAD JSON` share `.json` files.
+- **Tips**: Keep climbable crates `<= 1.4` units high (player jump apex), leave `>= 1.1` units vertical clearance for crouch gaps, and watch the live Validation panel for unreachable nav-grid nodes (highlighted in red).
 
 ---
 
