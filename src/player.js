@@ -8,19 +8,21 @@ const MOUSE_SENSITIVITY = 0.0022;
 
 const WALK_SPEED = 7.5;
 const SPRINT_SPEED = 11.5;
+const ADS_SPEED_MULTIPLIER = 0.6;
 const GROUND_ACCEL = 52;
 const AIR_ACCEL = 16;
 const GROUND_FRICTION = 10;
 const JUMP_VELOCITY = 7.2;
 const GRAVITY = 20;
 
+const RECOIL_RECOVERY_RATE = 10;
 const MAX_PITCH = THREE.MathUtils.degToRad(89);
 
 /**
  * First-Person Player Controller
  *
- * Manages yaw/pitch look, WASD + sprint + jump physics, and delegates
- * AABB/ramp collision resolution to `moveAndCollide`.
+ * Manages yaw/pitch look, camera recoil recovery, WASD + sprint + jump physics,
+ * and delegates AABB/ramp collision resolution to `moveAndCollide`.
  */
 export function createPlayerController(camera) {
   camera.rotation.order = 'YXZ';
@@ -33,27 +35,42 @@ export function createPlayerController(camera) {
 
   let yaw = -Math.PI / 2; // Facing +X toward the center of the arena from spawn
   let pitch = 0;
+  let recoilPitch = 0;
+  let recoilYaw = 0;
   let grounded = false;
+  let sprinting = false;
 
   function syncCamera() {
     camera.position.set(position.x, position.y + EYE_HEIGHT, position.z);
-    camera.rotation.y = yaw;
-    camera.rotation.x = pitch;
+    camera.rotation.y = yaw + recoilYaw;
+    camera.rotation.x = THREE.MathUtils.clamp(
+      pitch + recoilPitch,
+      -MAX_PITCH,
+      MAX_PITCH
+    );
   }
 
   return {
-    /**
-     * Place the player at a spawn point and reset velocity/look.
-     * @param {THREE.Vector3} spawnPoint
-     * @param {number} [initialYaw]
-     */
     reset(spawnPoint, initialYaw = -Math.PI / 2) {
       position.copy(spawnPoint);
       velocity.set(0, 0, 0);
       yaw = initialYaw;
       pitch = 0;
+      recoilPitch = 0;
+      recoilYaw = 0;
       grounded = false;
+      sprinting = false;
       syncCamera();
+    },
+
+    /**
+     * Apply an upward/lateral camera recoil kick that recovers smoothly.
+     * @param {number} pitchKick - Radians to kick upward
+     * @param {number} yawKick - Radians to kick horizontally
+     */
+    addRecoil(pitchKick, yawKick) {
+      recoilPitch += pitchKick;
+      recoilYaw += yawKick;
     },
 
     /**
@@ -61,12 +78,21 @@ export function createPlayerController(camera) {
      * @param {number} dt - Clamped delta time in seconds
      * @param {object} input - Input manager from src/input.js
      * @param {object} arena - Arena object with colliders & arenaHalfSize
+     * @param {object} [options]
+     * @param {boolean} [options.isAds] - Slows movement while aiming down sights
+     * @param {number} [options.sensitivityScale] - Scales mouse look while ADS/scoped
      */
-    update(dt, input, arena) {
+    update(dt, input, arena, { isAds = false, sensitivityScale = 1 } = {}) {
       // 1. Mouse look (yaw on body, pitch on camera clamped to +/-89 deg)
       const { dx, dy } = input.consumeMouseDelta();
-      yaw -= dx * MOUSE_SENSITIVITY;
-      pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - dy * MOUSE_SENSITIVITY));
+      const sens = MOUSE_SENSITIVITY * sensitivityScale;
+      yaw -= dx * sens;
+      pitch = THREE.MathUtils.clamp(pitch - dy * sens, -MAX_PITCH, MAX_PITCH);
+
+      // Smoothly recover camera recoil back toward original aim
+      const decay = Math.exp(-RECOIL_RECOVERY_RATE * dt);
+      recoilPitch *= decay;
+      recoilYaw *= decay;
 
       // 2. Movement input relative to facing yaw
       const forwardInput = (input.isForward() ? 1 : 0) - (input.isBackward() ? 1 : 0);
@@ -83,9 +109,12 @@ export function createPlayerController(camera) {
         moveDir.normalize();
       }
 
-      // Sprint only allowed while actively moving forward
-      const isSprinting = input.isSprint() && forwardInput > 0;
-      const targetSpeed = isSprinting ? SPRINT_SPEED : WALK_SPEED;
+      // Sprint only allowed while actively moving forward and not aiming down sights
+      sprinting = input.isSprint() && forwardInput > 0 && !isAds;
+      let targetSpeed = sprinting ? SPRINT_SPEED : WALK_SPEED;
+      if (isAds) {
+        targetSpeed *= ADS_SPEED_MULTIPLIER;
+      }
 
       // 3. Apply friction & acceleration on XZ plane
       if (grounded) {
@@ -136,6 +165,10 @@ export function createPlayerController(camera) {
 
     isGrounded() {
       return grounded;
+    },
+
+    isSprinting() {
+      return sprinting;
     },
   };
 }

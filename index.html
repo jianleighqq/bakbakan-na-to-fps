@@ -17,14 +17,49 @@
         <span id="hud-weapon-label">Playing with: —</span>
       </div>
       <div class="hud-hint">
-        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>F3</kbd> Debug
+        <kbd>ESC</kbd> Pause &nbsp;|&nbsp; <kbd>R</kbd> Reload &nbsp;|&nbsp; <kbd>RMB</kbd> ADS &nbsp;|&nbsp; <kbd>F3</kbd> Debug
       </div>
+    </div>
+
+    <!-- Dynamic center crosshair -->
+    <div id="crosshair" class="crosshair hidden" aria-hidden="true">
+      <span class="crosshair-dot"></span>
+      <span id="crosshair-top" class="crosshair-tick vertical"></span>
+      <span id="crosshair-bottom" class="crosshair-tick vertical"></span>
+      <span id="crosshair-left" class="crosshair-tick horizontal"></span>
+      <span id="crosshair-right" class="crosshair-tick horizontal"></span>
+    </div>
+
+    <!-- Sniper scope overlay -->
+    <div id="scope-overlay" class="scope-overlay hidden" aria-hidden="true">
+      <div class="scope-ring">
+        <div class="scope-line-h"></div>
+        <div class="scope-line-v"></div>
+        <div class="scope-center-dot"></div>
+      </div>
+    </div>
+
+    <!-- Bottom-right ammo & reload HUD -->
+    <div id="ammo-hud" class="ammo-hud hidden" aria-live="polite">
+      <div id="reload-indicator" class="reload-indicator hidden">
+        <span class="reload-text">RELOADING...</span>
+        <div class="reload-track">
+          <div id="reload-progress-fill" class="reload-progress-fill"></div>
+        </div>
+      </div>
+      <div class="ammo-readout">
+        <span id="ammo-current" class="ammo-current">0</span>
+        <span class="ammo-sep">/</span>
+        <span id="ammo-max" class="ammo-max">0</span>
+      </div>
+      <div id="ammo-weapon-name" class="ammo-weapon-name">—</div>
     </div>
 
     <!-- Debug overlay (top-right corner, toggled with F3) -->
     <div id="debug-overlay" class="debug-overlay hidden">
       <div id="debug-fps">FPS: 0</div>
       <div id="debug-pos">POS: 0.00, 0.00, 0.00</div>
+      <div id="debug-weapon">AMMO: 0/0 | SPREAD: 0.000 | READY</div>
     </div>
 
     <!-- Pause overlay (shown when pointer lock is lost) -->

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons.js';
 import { createWeaponSelectUI } from './ui/weaponSelect.js';
+import { createHudUI } from './ui/hud.js';
 import { createInputManager } from './input.js';
 import { createArena } from './arena.js';
 import { createPlayerController } from './player.js';
+import { createViewmodel } from './viewmodel.js';
+import { createWeaponSystem } from './weaponSystem.js';
 
 /**
  * Game State Machine
@@ -26,14 +29,10 @@ const gameState = {
 // DOM references
 const canvas = document.getElementById('game-canvas');
 const menuOverlay = document.getElementById('weapon-select-overlay');
-const hudOverlay = document.getElementById('hud-overlay');
-const hudWeaponLabel = document.getElementById('hud-weapon-label');
-const hudWeaponDot = document.getElementById('hud-weapon-dot');
 const pauseOverlay = document.getElementById('pause-overlay');
 const pauseMenuBtn = document.getElementById('pause-menu-btn');
-const debugOverlay = document.getElementById('debug-overlay');
-const debugFpsEl = document.getElementById('debug-fps');
-const debugPosEl = document.getElementById('debug-pos');
+
+const hudUI = createHudUI();
 
 // Core runtime objects (initialized once to avoid leaking WebGL contexts/listeners)
 let renderer = null;
@@ -43,6 +42,8 @@ let clock = null;
 let player = null;
 let input = null;
 let currentArena = null;
+let currentViewmodel = null;
+let currentWeaponSystem = null;
 let animationFrameId = null;
 
 // FPS smoothing state for debug overlay
@@ -89,31 +90,24 @@ function ensureCoreInitialized() {
     onToggleDebug() {
       if (gameState.mode === GAME_STATES.MENU) return;
       gameState.debugVisible = !gameState.debugVisible;
-      debugOverlay.classList.toggle('hidden', !gameState.debugVisible);
+      hudUI.setDebugVisible(gameState.debugVisible);
     },
   });
 }
 
-function updateHud(weapon) {
-  hudWeaponLabel.textContent = `Playing with: ${weapon.name}`;
-  hudWeaponDot.style.background = weapon.color;
-  hudWeaponDot.style.boxShadow = `0 0 10px ${weapon.color}`;
-}
-
-function updateDebugOverlay(dt) {
-  fpsAccumTime += dt;
-  fpsFrameCount += 1;
-  if (fpsAccumTime >= 0.25) {
-    displayedFps = Math.round(fpsFrameCount / fpsAccumTime);
-    fpsAccumTime = 0;
-    fpsFrameCount = 0;
+function disposeSessionObjects() {
+  if (currentWeaponSystem) {
+    currentWeaponSystem.dispose();
+    currentWeaponSystem = null;
   }
-
-  if (!gameState.debugVisible) return;
-
-  const pos = player.getPosition();
-  debugFpsEl.textContent = `FPS: ${displayedFps}`;
-  debugPosEl.textContent = `POS: ${pos.x.toFixed(2)}, ${pos.y.toFixed(2)}, ${pos.z.toFixed(2)}`;
+  if (currentViewmodel) {
+    currentViewmodel.dispose();
+    currentViewmodel = null;
+  }
+  if (currentArena) {
+    currentArena.dispose();
+    currentArena = null;
+  }
 }
 
 function stopLoop() {
@@ -133,12 +127,50 @@ function animate() {
   // Clamp delta time so tab-switching doesn't cause giant physics jumps
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  if (gameState.mode === GAME_STATES.PLAYING && currentArena) {
-    player.update(dt, input, currentArena);
+  fpsAccumTime += dt;
+  fpsFrameCount += 1;
+  if (fpsAccumTime >= 0.25) {
+    displayedFps = Math.round(fpsFrameCount / fpsAccumTime);
+    fpsAccumTime = 0;
+    fpsFrameCount = 0;
   }
 
-  updateDebugOverlay(dt);
+  if (gameState.mode === GAME_STATES.PLAYING && currentArena && currentWeaponSystem && currentViewmodel) {
+    // Update player movement (with ADS speed/sensitivity scaling)
+    player.update(dt, input, currentArena, {
+      isAds: currentWeaponSystem.isAds(),
+      sensitivityScale: currentWeaponSystem.getSensitivityScale(),
+    });
+
+    // Update weapon firing, reload, spread, recoil, and tracer/impact pools
+    currentWeaponSystem.update(dt, input);
+
+    // Update viewmodel procedural animations
+    const vel = player.getVelocity();
+    currentViewmodel.update(dt, {
+      speed: Math.hypot(vel.x, vel.z),
+      isGrounded: player.isGrounded(),
+      isSprinting: player.isSprinting(),
+      isAds: currentWeaponSystem.isAds(),
+      isScoped: currentWeaponSystem.isScoped(),
+      isReloading: currentWeaponSystem.isReloading(),
+      reloadProgress: currentWeaponSystem.getReloadProgress(),
+    });
+
+    // Update HUD (crosshair, ammo, reload bar, scope, F3 debug)
+    hudUI.update({
+      weaponSystem: currentWeaponSystem,
+      player,
+      fps: displayedFps,
+      debugVisible: gameState.debugVisible,
+    });
+  }
+
+  // World pass + depth-cleared viewmodel pass
   renderer.render(scene, camera);
+  if (currentViewmodel) {
+    currentViewmodel.render(renderer);
+  }
 }
 
 function startGame(weapon) {
@@ -147,22 +179,28 @@ function startGame(weapon) {
 
   ensureCoreInitialized();
   stopLoop();
-
-  // Dispose previous arena if returning from an earlier session
-  if (currentArena) {
-    currentArena.dispose();
-    currentArena = null;
-  }
+  disposeSessionObjects();
 
   currentArena = createArena(scene);
   player.reset(currentArena.spawnPoint);
+
+  const aspect = window.innerWidth / window.innerHeight;
+  currentViewmodel = createViewmodel(weapon, aspect);
+  currentWeaponSystem = createWeaponSystem({
+    weapon,
+    scene,
+    camera,
+    player,
+    viewmodel: currentViewmodel,
+    arena: currentArena,
+  });
+
   input.resetState();
 
-  updateHud(weapon);
   weaponSelectUI.hide();
   pauseOverlay.classList.add('hidden');
-  hudOverlay.classList.remove('hidden');
-  debugOverlay.classList.toggle('hidden', !gameState.debugVisible);
+  hudUI.show(weapon);
+  hudUI.setDebugVisible(gameState.debugVisible);
 
   // Reset clock & FPS counters before starting loop
   clock.getDelta();
@@ -199,14 +237,10 @@ function returnToMenu() {
     input.resetState();
   }
 
-  if (currentArena) {
-    currentArena.dispose();
-    currentArena = null;
-  }
+  disposeSessionObjects();
 
-  hudOverlay.classList.add('hidden');
+  hudUI.hide();
   pauseOverlay.classList.add('hidden');
-  debugOverlay.classList.add('hidden');
   weaponSelectUI.show();
 }
 
@@ -223,7 +257,6 @@ pauseOverlay.addEventListener('click', (event) => {
   if (event.target === pauseMenuBtn) return;
   if (gameState.mode === GAME_STATES.PAUSED && input) {
     input.requestPointerLock();
-    // If pointer lock succeeds, onLockAcquired calls resumeGame()
   }
 });
 
@@ -244,10 +277,14 @@ window.addEventListener('keydown', (event) => {
   }
 });
 
-// Keep renderer and camera aspect ratio in sync with the window
+// Keep renderer and both cameras in sync with the window
 window.addEventListener('resize', () => {
   if (!renderer || !camera) return;
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const aspect = window.innerWidth / window.innerHeight;
+  camera.aspect = aspect;
   camera.updateProjectionMatrix();
+  if (currentViewmodel) {
+    currentViewmodel.resize(aspect);
+  }
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
