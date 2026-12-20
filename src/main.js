@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { PRIMARY_WEAPONS, WEAPONS, buildLoadout } from './weapons.js';
+import '@fontsource/orbitron/700.css';
+import '@fontsource/orbitron/800.css';
+import '@fontsource/rajdhani/500.css';
+import '@fontsource/rajdhani/600.css';
+import '@fontsource/rajdhani/700.css';
+import { KNIFE_WEAPON, PISTOL_WEAPON, PRIMARY_WEAPONS, WEAPONS, buildLoadout } from './weapons.js';
 import { preloadWeaponModels } from './assets/modelLoader.js';
 import { renderWeaponPreviews } from './assets/modelPreview.js';
 import { createWeaponSelectUI } from './ui/weaponSelect.js';
@@ -676,9 +681,12 @@ const settingsUI = createSettingsUI({
 const weaponSelectUI = createWeaponSelectUI({
   container: menuOverlay,
   weapons: PRIMARY_WEAPONS,
+  pistolWeapon: PISTOL_WEAPON,
+  knifeWeapon: KNIFE_WEAPON,
   initialWeaponId: gameState.getSelectedWeapon().id,
   onStart: startGame,
   onOpenSettings: () => settingsUI.open(),
+  isSettingsOpen: () => settingsUI.isOpen(),
   onUiClick: () => {
     audioManager.resume();
     soundSystem.playUiClick();
@@ -690,7 +698,7 @@ const weaponSelectUI = createWeaponSelectUI({
 preloadWeaponModels(WEAPONS, (progress, loaded, total) => {
   weaponSelectUI.setLoadingProgress(progress, loaded, total);
 }).then(() => {
-  const previews = renderWeaponPreviews(PRIMARY_WEAPONS);
+  const previews = renderWeaponPreviews(WEAPONS);
   weaponSelectUI.setPreviewImages(previews);
 });
 
