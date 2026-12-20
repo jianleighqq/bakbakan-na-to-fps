@@ -15,6 +15,8 @@ const BASE_MOUSE_SENSITIVITY = 0.0022;
 const WALK_SPEED = 7.5;
 const SPRINT_SPEED = 11.5;
 const ADS_SPEED_MULTIPLIER = 0.6;
+export const MAX_PLAYER_SPEED = 15.5;
+const WEAPON_SPEED_LERP_RATE = 12; // ~0.2s smooth transition on weapon switch
 const GROUND_ACCEL = 52;
 const AIR_ACCEL = 16;
 const GROUND_FRICTION = 10;
@@ -54,6 +56,7 @@ export function createPlayerController(camera) {
   let grounded = false;
   let sprinting = false;
   let stepDistance = 0;
+  let currentWeaponSpeedMult = 1.0;
 
   // Crouch state
   let crouched = false;
@@ -109,6 +112,7 @@ export function createPlayerController(camera) {
       grounded = false;
       sprinting = false;
       stepDistance = 0;
+      currentWeaponSpeedMult = 1.0;
       crouched = false;
       crouchToggled = false;
       crouchAmount = 0;
@@ -284,14 +288,18 @@ export function createPlayerController(camera) {
         moveDir.normalize();
       }
 
+      // Smoothly interpolate weapon speed multiplier (~0.2s) and stack with crouch/ADS/cap
+      currentWeaponSpeedMult +=
+        (moveSpeedMultiplier - currentWeaponSpeedMult) * Math.min(1, WEAPON_SPEED_LERP_RATE * dt);
+
       // Crouch cancels sprint (crouch wins over Shift, ADS also overrides sprint)
       sprinting = input.isSprint() && forwardInput > 0 && !isAds && !crouched;
       const crouchSpeedScale = THREE.MathUtils.lerp(1.0, CROUCH_SPEED_MULTIPLIER, crouchAmount);
-      let targetSpeed =
-        (sprinting ? SPRINT_SPEED : WALK_SPEED) * moveSpeedMultiplier * crouchSpeedScale;
-      if (isAds) {
-        targetSpeed *= ADS_SPEED_MULTIPLIER;
-      }
+      const adsScale = isAds ? ADS_SPEED_MULTIPLIER : 1.0;
+      const targetSpeed = Math.min(
+        MAX_PLAYER_SPEED,
+        (sprinting ? SPRINT_SPEED : WALK_SPEED) * currentWeaponSpeedMult * crouchSpeedScale * adsScale
+      );
 
       // 4. Apply friction & acceleration on XZ plane
       if (grounded) {
@@ -342,14 +350,21 @@ export function createPlayerController(camera) {
       const wasGrounded = grounded;
       velocity.y -= GRAVITY * dt;
 
-      // 6. Move and resolve collisions using currentColliderHeight
-      const result = moveAndCollide(position, velocity, dt, {
-        radius: PLAYER_RADIUS,
-        height: currentColliderHeight,
-        colliders: arena.colliders,
-        arenaHalfSize: arena.arenaHalfSize,
-      });
-      grounded = result.grounded;
+      // 6. Move and resolve collisions (sub-step at high speeds to prevent tunneling)
+      const horizStepDist = Math.hypot(velocity.x, velocity.z) * dt;
+      const subSteps = horizStepDist > PLAYER_RADIUS * 0.5 ? 2 : 1;
+      const subDt = dt / subSteps;
+      let stepGrounded = false;
+      for (let s = 0; s < subSteps; s++) {
+        const res = moveAndCollide(position, velocity, subDt, {
+          radius: PLAYER_RADIUS,
+          height: currentColliderHeight,
+          colliders: arena.colliders,
+          arenaHalfSize: arena.arenaHalfSize,
+        });
+        if (res.grounded) stepGrounded = true;
+      }
+      grounded = stepGrounded;
 
       // Landing camera dip & immediate crouch if holding crouch upon landing
       if (!wasGrounded && grounded) {
@@ -387,6 +402,8 @@ export function createPlayerController(camera) {
     getYaw: () => yaw,
     isGrounded: () => grounded,
     isSprinting: () => sprinting,
+    getCurrentSpeed: () => Math.hypot(velocity.x, velocity.z),
+    getWeaponSpeedMultiplier: () => currentWeaponSpeedMult,
     isCrouched: () => crouched,
     getCrouchAmount: () => crouchAmount,
     getEyeHeight: () => currentEyeHeight,

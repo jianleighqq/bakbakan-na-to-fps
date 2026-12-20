@@ -758,7 +758,8 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
         !slot.reloading;
       scopedActive = adsActive && weapon.id === 'sniper-rifle';
 
-      const baseFov = settingsStore.get().fov + (isSprinting ? 5 : 0);
+      const sprintFovBoost = isSprinting ? (weapon.type === 'melee' ? 7 : 5) : 0;
+      const baseFov = settingsStore.get().fov + sprintFovBoost;
       const targetFov =
         (adsActive
           ? weapon.id === 'sniper-rifle'
@@ -869,7 +870,12 @@ export function createWeaponSystem({ loadout, scene, camera, player, viewmodel, 
             : 'SLASH'
           : 'READY'
         : 'N/A',
-    getMoveSpeedMultiplier: () => slots[activeIndex].weapon.moveSpeedMultiplier || 1.0,
+    getMoveSpeedMultiplier: () => {
+      if (switchPhase === 'HOLSTER' && pendingSlotIndex !== -1) {
+        return slots[pendingSlotIndex].weapon.moveSpeedMultiplier || 1.0;
+      }
+      return slots[activeIndex].weapon.moveSpeedMultiplier || 1.0;
+    },
     getAmmo: () => slots[activeIndex].ammo,
     getMaxAmmo: () =>
       slots[activeIndex].weapon.type === 'gun' ? slots[activeIndex].weapon.magazineSize : Infinity,

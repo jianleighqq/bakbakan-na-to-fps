@@ -591,8 +591,10 @@ export function createHudUI() {
         const eyeH = player.getEyeHeight ? player.getEyeHeight().toFixed(2) : '1.70';
         const colH = player.getColliderHeight ? player.getColliderHeight().toFixed(2) : '1.85';
         const blocked = player.isBlockedFromStanding && player.isBlockedFromStanding() ? 'YES' : 'NO';
+        const spd = player.getCurrentSpeed ? player.getCurrentSpeed().toFixed(2) : '0.00';
+        const wMult = player.getWeaponSpeedMultiplier ? player.getWeaponSpeedMultiplier().toFixed(2) : '1.00';
         debugCrouchEl.textContent =
-          `CROUCH: ${isCrouched ? 'YES' : 'NO'} (${cAmt}) | EYE: ${eyeH} | H: ${colH} | BLOCKED: ${blocked}`;
+          `SPD: ${spd} (x${wMult}) | CROUCH: ${isCrouched ? 'YES' : 'NO'} (${cAmt}) | EYE: ${eyeH} | H: ${colH} | BLOCKED: ${blocked}`;
       }
     },
   };

@@ -11,6 +11,8 @@
  * muzzleOffset and ejectOffset are best-guess defaults and can be tuned via F3 -> F4.
  */
 
+export const KNIFE_SPEED_MULTIPLIER = 1.3;
+
 export const PRIMARY_WEAPONS = [
   {
     id: 'assault-rifle',
@@ -142,7 +144,7 @@ export const KNIFE_WEAPON = {
   meleeArc: 60, // degrees
   backstabMultiplier: 2,
   drawTime: 0.22,
-  moveSpeedMultiplier: 1.15,
+  moveSpeedMultiplier: KNIFE_SPEED_MULTIPLIER,
   color: '#22d3ee',
   model: {
     path: '/models/weapons/karambit.glb',
