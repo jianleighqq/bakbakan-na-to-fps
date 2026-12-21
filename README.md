@@ -2,9 +2,6 @@
 
 A fast-paced, wave-based 3D arena first-person shooter running in the browser with **Three.js (WebGL2)**, **Vite**, **procedural WebAudio synthesis**, and **custom GLB weapon models** — zero external runtime network requests.
 
-- **Play it live**: `TODO: https://<your-github-username>.github.io/bakbakan-na-to-fps/`
-- **Repository**: `TODO: https://github.com/<your-github-username>/bakbakan-na-to-fps`
-
 ---
 
 ## Game Overview
@@ -88,7 +85,7 @@ All enemy meshes are built procedurally from Three.js primitives (`BoxGeometry`,
 - **Post-Processing**: `EffectComposer` runs `RenderPass` → `UnrealBloomPass` (subtle emissive bloom) → custom `ShaderPass` (vignette, subtle film grain, low-HP desaturation/red edge tint) → `OutputPass`, toggleable in Settings.
 - **Procedural Textures & Particles**: Arena floor and sky gradient use offscreen `CanvasTexture`s; `src/fx/particles.js` drives up to `900` additive-blended particles in a single `THREE.Points` draw call with `Float32Array` attributes.
 - **3D Assets**:
-  - All 5 weapon models (`.glb`) were created by the author (`TODO: modeling tool and approximate time spent`).
+  - All 5 weapon models (`.glb`) are stored locally in `public/models/weapons/`.
   - Loaded once via `GLTFLoader`, cloned via `SkeletonUtils.clone` when skinned, auto-normalized to `targetLength`, with automatic fallback to primitive geometry if any `.glb` fails to load.
 
 | File | Weapon | Format | Triangles | File Size |
